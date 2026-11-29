@@ -7,6 +7,60 @@
 //! commands every app shares (`sidevoice-shared-tauri`, over `sidevoice-shared`'s application host). The page reports
 //! the call back (`call_state`), which the headset's buttons and the lock screen's controls follow. No page captures
 //! anything: the app owns the microphone and the speaker, as on the desktop (docs/MOBILE.md).
+/// The system ended the web view's process (iOS: memory pressure, a crash) while the app lives on. The web view stays blank
+/// when the app handles that and does nothing (WebKit reloads by itself only when nobody handles it), so the page is loaded
+/// again, which ends the old page's lanes and starts the new one; and from now on what the person says to a call they did
+/// not end is kept for that page (`AppHost::page_lost`), which joins the call again (`call::RoomCall::page_changed`).
+pub(crate) fn web_view_lost(webview: &tauri::Webview) {
+    let app = webview.app_handle().clone();
+    if let Some(host) = app.try_state::<AppHost>().map(|host| host.inner().clone()) {
+        // Its call links close now (the room parks the call): the page is gone, and the reload may be waited for.
+        host.page_lost_links();
+        tauri::async_runtime::spawn(async move { host.page_lost().await });
+    }
+    // A page that goes again at once is not loaded again at once, and not for ever: past the cap the call it lost is given up
+    // (a page that cannot stay up cannot hold it), and the page is loaded once more when the window clears, to say so.
+    let wait = match RELOADS.lock().unwrap().next(std::time::Instant::now()) {
+        Reload::Now => Duration::ZERO,
+        Reload::After(wait) => wait,
+        Reload::Stop { retry } => {
+            tracing::error!(
+                reloads = RELOAD_MAX,
+                "the web view ended again and again; the call it held is given up"
+            );
+            if let Some(room) = app.try_state::<call::RoomCall>() {
+                room.rejoin_give_up();
+            }
+            retry
+        }
+    };
+    if wait.is_zero() {
+        reload(webview);
+    } else {
+        let webview = webview.clone();
+        let _ = std::thread::Builder::new()
+            .name("web-view-reload".into())
+            .spawn(move || {
+                std::thread::sleep(wait);
+                reload(&webview);
+            });
+    }
+}
+
+/// The reloads the app made after the system ended the web view (`web_view_lost`).
+static RELOADS: std::sync::Mutex<Reloads> = std::sync::Mutex::new(Reloads::new());
+
+fn reload(webview: &tauri::Webview) {
+    if webview.reload().is_err() {
+        tracing::error!("the web view could not be loaded again after its process ended");
+        // No page will load to be told of the loss and no `page_changed` will time it: the call is given up now, so that the
+        // service and the lanes do not outlive a page that never comes.
+        if let Some(room) = webview.app_handle().try_state::<call::RoomCall>() {
+            room.rejoin_give_up();
+        }
+    }
+}
+
 #[cfg(test)]
 mod acl_tests;
 mod bridge;
@@ -14,14 +68,15 @@ use bridge::headset;
 mod call;
 mod crash_reports;
 mod developer_options;
-mod downloads;
 mod hold;
 mod i18n;
 pub mod pairings;
 mod platform;
+mod screen;
 mod surface;
 
-use std::{path::PathBuf, sync::Arc};
+use sidevoice_shared::rejoin::{Reload, Reloads, RELOAD_MAX};
+use std::{path::PathBuf, sync::Arc, time::Duration};
 
 pub use platform::entry::run;
 use sidevoice_mobile_plugin::SurfaceAction;
@@ -115,6 +170,8 @@ struct CallReport {
     title: String,
     /// When the call was joined, as the page marks it (ms since the epoch): a later join is another call.
     since: Option<f64>,
+    /// The conversation the call is on (`callCard.conversation`), a string, read leniently: anything else is none.
+    conversation: serde_json::Value,
     /// The room's own words for the call, which the call's surfaces read (`surface.rs`): the agent's mood, the person's
     /// open turn, why the call is busy (strings, read leniently: anything else is none), and whether a reply can be
     /// skipped.
@@ -370,6 +427,32 @@ async fn screen_locked(app: AppHandle, webview: Webview) -> Result<bool, serde_j
         .map_err(|error| serde_json::json!({ "key": "bad_request", "message": error.to_string() }))
 }
 
+/// The page asks for the screen to stay on during the call, or to be let go (`host.presence.screenAwake`, the app's own
+/// command, capabilities/main.json). Asking twice is the same as once; a download may still need it. The change is
+/// recorded here, in the order the commands arrive, and applied from a blocking thread: on Android the plugin waits on
+/// Kotlin, which answers on the main thread, where a synchronous command would run (an ANR). Applied after the others'
+/// recording, each sync brings the system to what is wanted by then: the last change wins.
+#[tauri::command]
+async fn keep_screen_on(
+    app: AppHandle,
+    webview: Webview,
+    screen: tauri::State<'_, Arc<screen::Screen>>,
+    page: u64,
+    on: bool,
+) -> Result<(), String> {
+    the_page(&app, &webview)?;
+    let screen = screen.inner().clone();
+    // A page that has been replaced asks for nothing: it cannot let the screen go any more. Checked under the screen's
+    // own lock, so that a load starting meanwhile releases after this, never before it.
+    if !screen.want_call_from(on, page, || app.state::<AppHost>().page().0) {
+        return Ok(());
+    }
+    tauri::async_runtime::spawn_blocking(move || screen.sync())
+        .await
+        .map_err(|error| error.to_string())?
+        .map_err(|error| error.to_string())
+}
+
 /// A file of the app's own assets (its `frontendDist`, the web it bundles), by its path there (`voice/...`).
 fn assets<R: Runtime>(app: &AppHandle<R>, path: &str) -> Option<Vec<u8>> {
     app.asset_resolver()
@@ -406,6 +489,7 @@ fn call_state(
         page,
         snapshot.clone().into(),
         snapshot.since,
+        snapshot.conversation.as_str().map(str::to_owned),
         snapshot.mic_disabled,
         snapshot.surface(),
     );
@@ -514,11 +598,8 @@ fn run_app() {
     let pages = Pages::default();
     let events = pages.clone();
     let builder = tauri::Builder::default();
-    // The system ending the web view's own process (iOS: `platform::webview`) leaves no page: its calls and call links
-    // end as a page that is replaced ends them, or the app's link would keep answering the room's keepalive for a page
-    // that is gone (a call no one is in).
-    let builder =
-        platform::webview::watch_termination(builder, |webview| page_gone(webview.app_handle()));
+    // The system ending the web view's own process is logged where it says so (`platform::webview`).
+    let builder = platform::webview::watch_termination(builder, web_view_lost);
     builder
         .plugin(sidevoice_mobile_plugin::init())
         // The camera that scans the pairing code (`host.codeScanner`): the page asks for its permission and a scan through
@@ -537,7 +618,8 @@ fn run_app() {
             cue,
             developer_options,
             global_shortcuts,
-            screen_locked
+            screen_locked,
+            keep_screen_on
         ])
         .setup(move |app| {
             let handle = app.handle().clone();
@@ -582,6 +664,9 @@ fn run_app() {
                 tracing::error!("the audio session was not declared; the call cannot record");
             }
             let phone = Arc::new(call::PhoneCall::new(handle.clone()));
+            // The screen kept on: by a download, and by a call whose person asked for it.
+            let screen = Arc::new(screen::Screen::new(handle.clone()));
+            app.manage(screen.clone());
             // The developer options (nightly and dev builds): read before the first call, whose kind they decide.
             app.manage(developer_options::DeveloperOptions::of_app(
                 &handle,
@@ -603,7 +688,7 @@ fn run_app() {
                     // The voice calls' audio holds the audio session (iOS).
                     calls: phone.clone(),
                     // The screen stays on while a model download runs: the system suspends the app soon after it turns off.
-                    downloads: Arc::new(downloads::KeepScreenOn::new(handle.clone())),
+                    downloads: Arc::new(screen::DownloadScreen(screen)),
                     // The microphone is the audio session's route on iOS (its available and preferred inputs).
                     inputs: platform::audio_input::route(),
                 },
@@ -662,7 +747,25 @@ fn run_app() {
                     if payload.event() == PageLoadEvent::Started {
                         // The call's own line (`RoomCall::page_changed`) says whether one was live.
                         tracing::info!("a page load started");
-                        page_gone(&page_app);
+                        if let Some(host) = page_app.try_state::<AppHost>() {
+                            // A page that loads anew is in no call until it says so: the room's call of the one before
+                            // ends, queued now, before anything the new page reports (`call::RoomCall`).
+                            let page = host.page_changed().0;
+                            let room = page_app.state::<call::RoomCall>();
+                            room.page_changed(page);
+                        }
+                        *page_app.state::<LastReport>().0.lock().unwrap() = CallReport::default();
+                        // Nor does it keep the screen on the one before asked for: that page cannot let it go any more.
+                        // Applied from a blocking thread (the plugin waits on the main thread on Android).
+                        if let Some(screen) = page_app.try_state::<Arc<screen::Screen>>() {
+                            let screen = screen.inner().clone();
+                            screen.want_call(false);
+                            drop(tauri::async_runtime::spawn_blocking(move || {
+                                if let Err(error) = screen.sync() {
+                                    tracing::warn!(%error, "the screen could not be released as the page loaded");
+                                }
+                            }));
+                        }
                     }
                 })
                 .build()?
@@ -729,18 +832,6 @@ fn write_line(file: &dyn log::Log, line: &str) {
 }
 
 /// tauri-plugin-log's file logger, built but not installed (`split`): it keeps the file's place and rotation.
-/// The page that owned the calls is gone (a new one loads, or the system ended the web view's process): a page that loads
-/// anew is in no call until it says so. The room's call of the one before ends, queued now, before anything the new page
-/// reports (`call::RoomCall`), and its call links are closed as going away (1001), so the room parks the call for the
-/// next page to resume (`AppHost::page_changed`). Twice in a row (a termination, then the reload) is harmless.
-fn page_gone(app: &AppHandle) {
-    if let Some(host) = app.try_state::<AppHost>() {
-        let page = host.page_changed().0;
-        app.state::<call::RoomCall>().page_changed(page);
-    }
-    *app.state::<LastReport>().0.lock().unwrap() = CallReport::default();
-}
-
 fn open_log_file(app: &AppHandle) {
     use tauri_plugin_log::{FileOpenStrategy, RotationStrategy, Target, TargetKind};
     let built = tauri_plugin_log::Builder::new()

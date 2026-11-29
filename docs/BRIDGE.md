@@ -247,6 +247,7 @@ window.__sidevoiceHost.run({ command: "keep-alive" })       // card
 window.__sidevoiceHost.run({ command: "hold-start" })       // global hold to talk, down
 window.__sidevoiceHost.run({ command: "hold-end" })         // global hold to talk, let go (by the key, or the app's safety net)
 window.__sidevoiceHost.run({ command: "one-turn" })         // global say one thing
+window.__sidevoiceHost.run({ command: "rejoin", threadId, turns })  // mobile: join the call the last page lost (below, "A call that survives its page")
 ```
 
 Evaluated by the app with `webview.eval` (works with the window hidden); the command travels as JSON (core
@@ -275,6 +276,52 @@ Evaluated by the app with `webview.eval` (works with the window hidden); the com
 Joining is deliberately **not** a tray command: joining unlocks audio output, which the webview
 only allows from a click in the page. "Mostrar Sidevoice" opens the window for that.
 
+## A call that survives its page
+
+The phone's room page can go while the person is in a call they did not end: it reloads, or iOS ends the web view's content
+process (memory pressure, a crash). The call is the person's, so the app joins it again by itself instead of dropping it
+(sidevoice-desktop#541; the page says why a call ends: `call.ended.<reason>`, `call.parked.page_unload`).
+
+- **iOS, the web view's process ends** (`on_web_content_process_terminate`, `platform::webview`): the web view is blank and
+  WebKit does not reload it for an app that handles the event, so the app loads the page again (`web_view_lost`). From then
+  on the voice host keeps what the person finishes saying (`AppHost::page_lost`).
+- **The page goes** (any load that starts: a reload, `reloadToUpdate`, the activity being recreated on Android, a lost iOS web
+  view; `RoomCall::page_changed`): if its last report had the call joined and the app had not hung it up natively, the app
+  remembers *loss N: a live call on conversation T, not ended by the person* (`sidevoice_shared::rejoin`). A hang-up the page
+  reported, or one made from a surface, is the person ending it: nothing is remembered. The voice host stops the old page's
+  lanes; the turn the person had open on the call is closed and its words waited for first (up to 8 s: a stop cancels an open
+  turn), and each turn finished with words is kept instead of being told to a page (`voice::carry`, keyed by loss N and the
+  conversation; at most 8, for 10 minutes).
+- **The gap keeps the call up.** While loss N is waited for, the call's service (Android's foreground service, the Live Activity,
+  CallKit's or Telecom's call) is *not* ended and the audio session is not given back when the old page's audio stops
+  (`PhoneCall::gap`): the call does not look hung up, iOS does not suspend the app for having no audio, and Android's
+  foreground service, which cannot be started again from the background, is still there. Any hang-up in the gap (a surface,
+  the system's call, a car or headset) is the person's: loss N is forgotten with what was carried, and no page joins it.
+  **Needs a device check** (iOS suspension while the session is held but no stream is open; Android foreground service type
+  microphone through a reload in the background); the microphone itself is not captured between the old lanes' stop and the new
+  page's, so nothing said in those seconds is heard.
+- **The next page is ready** (its first report): within 10 minutes of the loss the app runs
+  `{command: "rejoin", page, threadId, turns}` on it, once (told again if that page goes before it is in a call). It also runs
+  on a page the person already joined by themselves on the same conversation, which merges the turns into that call; on another
+  conversation the turns are dropped. `turns` are the kept ones (`turn_id`, `text`, `language?`, `started_at`, `ended_at`,
+  `started_told`, `age_ms`). The host keeps them until the page is in a call, then drops its copy: the page owns them from then
+  on. The page joins the call again with its own resume ticket (a join inside the room's resume window continues the same
+  session), shows "Reconnecting…", and says each turn to the room before anything new; a turn the old page had been told started,
+  or older than the room's resume window, is said as words said while away (its end only, never a second start).
+- **If the page is not in a call 45 s after the command, or no page is ready within the window**, the loss ends: the service and
+  the session go as for a hang-up and the carried turns are dropped (counts logged, never words). A page whose join is lost
+  keeps the turns until it reconnects (a join that fails for good drops them).
+- **A hang-up while the page rejoins** (after the command, before it is in a call) ends the loss and tells the page to stop the join
+  (`{command: "rejoin-abort"}`, `sidevoiceActions.abortRejoin`: the join is closed, what was carried dropped, and a late joined report
+  of it starts nothing). The command is sent only while the loss is still waited for. Giving the call up counts as a hang-up too
+  (`hung_up`), so the next reload does not remember it. While a loss is waited for the media controls report the call joined, so a
+  headset can still hang it up (Android without Telecom).
+- **Reloads are capped.** After iOS ends the web view the app loads the page again at once, then after 2 s and 5 s; a fourth
+  within 2 minutes is not made: the call is given up, and the page is loaded once more when the window clears, to be told
+  (`{command: "rejoin-stopped"}`, `sidevoiceActions.callLost`) that the call ended.
+- **If the whole app process dies**, nothing survives it: the call, the Live Activity and anything said and not yet delivered
+  are gone, and the app does not claim otherwise. Android's web view process (`onRenderProcessGone`) is not handled yet.
+
 ## The host
 
 `window.__sidevoiceHost` is `{ version, host, snapshot(), run(request) }`, the object an app injects
@@ -299,7 +346,7 @@ app's composition is always there; what is a fact of one OS or one build is obse
 | `messages(language)` | always | The app's wording of the web's texts its place changes, for that exact language: `{ "<web catalogue key>": text }` ("The message overlay", below). |
 | `engine`, `voice` | always | The model engine and the voice call the app runs (below). |
 | `callLink` | always | The call's link to the room, which the app opens and keeps: `open(url, protocols)`, a socket the page drives as a browser's websocket ("The call link", below). |
-| `presence` | only where the app owns the system's media | `{ media: "app" }`, supplied by `platform::media_controls::available()`: macOS. The mobile app offers it always (iOS and Android own the media; docs/MOBILE.md → "The bridge"). |
+| `presence` | only where the app owns the system's media | `{ media: "app" }`, supplied by `platform::media_controls::available()`: macOS. The mobile app offers it always (iOS and Android own the media; docs/MOBILE.md → "The bridge"). Its optional `screenAwake` member (`{ supported, acquire(), release(), onReleased(listener) }`, the page's `ScreenAwake`) is the app holding the screen on during a call; where it is absent the page holds no screen of its own inside an app (the webview's Screen Wake Lock does not hold) and Settings does not offer the row. The mobile app offers it (docs/MOBILE.md); the desktop does not yet (sidevoice/sidevoice-core#267). |
 | `pairings` | always | The pairings the app keeps for the page (above). |
 | `reach` | always | `{ plainHttpPrivate: true }`: the webview, at the app's own origin, sends plain http to a private address; whom it may send a secret to, and with whose consent, stay the page's policy. |
 | `localHost` | always | This computer's own core (below). |
@@ -307,6 +354,7 @@ app's composition is always there; what is a fact of one OS or one build is obse
 | `shortcuts` | the desktop app, and the mobile app | The desktop: below, always. The phone: the headset's two presses alone, never the others (below, "The shortcuts"). |
 | `muteShortcut`, `callControls` | the desktop app |  The app's own settings, set from the page's Settings: the global shortcuts, the headset's press and, where the app captures keys itself, `record` (below); `muteShortcut` is the mute one alone. |
 | `mediaDuck` | always | What happens to other apps' media while the microphone is open or the agent is speaking in a call: `get()`, `set(mode)`, `setLevel(level)` (how far Lower goes: `half`, `quarter`, the default, or `mute`; applied at once while lowered), `allow(permission)` (the person's own request, from the list of permissions, to let the app do what `permission` names, macOS `capture` (System Audio Recording) or `automation` (Music and Spotify): when the system may ask) `openSettings(permission)` (macOS: that permission's page in System Settings) and `restart()` (macOS: quits and reopens the app once `capture` is `restart`, that is System Audio Recording allowed but not yet seen by the running process; rejected with the key `media_duck.restart-in-call` during a call, `media_duck.restart-not-needed` otherwise; optional, so a page offers it only where present), `mode` `lower` (the default), `pause` or `off`. Each answers `{mode, level, lower, pause, access?, capture?}`, `capture` being `granted`, `denied`, `undetermined`, `unknown` or `restart` ([MEDIA_DUCK.md](MEDIA_DUCK.md)). Not offered by the mobile app yet. |
+| `appLog` | the desktop app | `{ read({after?, limit?, wait?}) }`: the app's own log in pages, onto `app_log_read` (below, "The app log"); answers `{lines, cursor, more}` and rejects `{key, message}`. |
 | `screen` | the desktop app, and the mobile app | `{ locked() }`: whether the person's screen is locked now (below, "The screen"). |
 | `updater` | a release or nightly that can update itself | Below. |
 | `debug` | a nightly or a dev build | The developer options (below). |

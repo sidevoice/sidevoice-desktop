@@ -115,6 +115,21 @@
       },
       // A headset's press that the person made "say one thing" (host.shortcuts.setHeadset): the microphone opens for one turn.
       "one-turn": (_request, _state, actions) => typeof actions.oneTurn === "function" && (actions.oneTurn(), true),
+      // The page that was in a call the person did not end went away (it reloaded, or the system ended its web view): this one
+      // joins that call again, on `threadId`, and says the turns the person finished meanwhile (`turns`, from the voice host).
+      // Only a page that offers the action (sidevoice-web `rejoinCall`) can; one that does not leaves the call as the person finds it.
+      // A page already in a call (the person joined by themselves meanwhile) still gets it: it merges the turns into that call.
+      rejoin: (request, _state, actions) => {
+        if (typeof actions.rejoinCall !== "function") return false;
+        const turns = Array.isArray(request.turns) ? request.turns : [];
+        const threadId = typeof request.threadId === "string" && request.threadId ? request.threadId : null;
+        Promise.resolve(actions.rejoinCall({ threadId, turns })).catch(() => {});
+        return true;
+      },
+      // The person ended the call while this page was joining it again: the join stops (sidevoice-web `abortRejoin`).
+      "rejoin-abort": (_request, _state, actions) => typeof actions.abortRejoin === "function" && (actions.abortRejoin(), true),
+      // The app gave the lost call up (its page kept going): the page shows the call ended, as for a call the room dropped.
+      "rejoin-stopped": (_request, _state, actions) => typeof actions.callLost === "function" && (actions.callLost(), true),
       // The stack of conversations on the call's surfaces was tapped: the app is in front, and the page shows its list
       // of conversations (the room's `openConversations`, where the page has it).
       "open-conversations": () => {
@@ -293,6 +308,14 @@
    *  and whether it plays only while the screen is locked (`whileLocked`: the page's "only with the screen off", which the app
    *  applies itself from each lock to the unlock, since a locked phone's page may not run to start it then). */
   let cueMember = null;
+  /** The screen kept on (`host.presence.screenAwake`): one command after the other, so that a release quickly followed by a hold
+   *  reaches the app in that order. A failure of one does not stop the next. */
+  let screenQueue = Promise.resolve();
+  const keepScreenOn = (on) => {
+    const asked = screenQueue.then(() => numbered()).then((number) => transport.own.call("keep_screen_on", { page: number, on }));
+    screenQueue = asked.catch(() => {});
+    return asked;
+  };
   const cue = (action, name, chosen) => transport.own.call("cue", { action, name, ...chosen }).catch((error) => {
     if (win.console) win.console.warn("[sidevoice] cue " + action + " failed:", error);
   });
@@ -377,7 +400,20 @@
       /** The app owns the call's audio and the system's media on a phone: the page must not register Media Session
        *  handlers or play a Now Playing element of its own. The app answers the headset's buttons and the lock screen
        *  (sidevoice-shared-tauri's platform/media_controls). */
-      presence: Object.freeze({ media: "app" }),
+      presence: Object.freeze({
+        media: "app",
+        /** The screen kept on during a call: the app's own, since a phone's webview has no Screen Wake Lock that holds (none in an
+         *  insecure context, none in WKWebView). iOS `isIdleTimerDisabled` and Android's `FLAG_KEEP_SCREEN_ON` (the plugin's
+         *  `keep_screen_on`) stay set until released: nothing takes them back. */
+        screenAwake: Object.freeze({
+          supported: true,
+          acquire: () => keepScreenOn(true).then(() => "held", () => "failed"),
+          release: () => {
+            keepScreenOn(false).catch((error) => { if (win.console) win.console.warn("[sidevoice] the screen could not be let go:", error); });
+          },
+          onReleased: () => () => {},
+        }),
+      }),
       /** What a headset's presses do: the only shortcuts a phone has. */
       shortcuts: headset.host,
       /** The webview sends plain http to a private address; to whom, and with whose consent, is the page's policy. */

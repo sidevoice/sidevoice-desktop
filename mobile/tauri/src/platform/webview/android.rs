@@ -13,7 +13,7 @@ impl Os for Native {
 
     fn watch_termination(
         builder: tauri::Builder<tauri::Wry>,
-        _gone: super::Gone,
+        _on_lost: fn(&tauri::Webview),
     ) -> tauri::Builder<tauri::Wry> {
         builder
     }

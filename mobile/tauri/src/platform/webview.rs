@@ -24,12 +24,13 @@ trait Os {
     /// such thing to describe. Runs on the main thread.
     fn layout(webview: &PlatformWebview) -> Option<String>;
 
-    /// Tells `gone` (and logs) when the system ends the web view's own process while the app lives on (iOS: memory
-    /// pressure, a crash): the page is gone. What follows is the caller's. Where the system says nothing of it, the
+    /// Hears when the system ends the web view's own process while the app lives on (iOS: memory pressure, a crash): the
+    /// page is blank, so `on_lost` (the app's `web_view_lost`) loads it again, and a call the person was in is joined again by the
+    /// page that loads (`call::RoomCall::page_changed`; sidevoice-desktop#541). Where the system says nothing of it, the
     /// builder comes back as it went in.
     fn watch_termination(
         builder: tauri::Builder<tauri::Wry>,
-        gone: Gone,
+        on_lost: fn(&tauri::Webview),
     ) -> tauri::Builder<tauri::Wry>;
 }
 
@@ -38,15 +39,12 @@ pub fn fill_screen(webview: &PlatformWebview) {
     Native::fill_screen(webview);
 }
 
-/// What is told the web view whose content process the system ended.
-type Gone = Box<dyn Fn(&tauri::Webview<tauri::Wry>) + Send + Sync>;
-
-/// The builder, told to log the system ending the web view's process and to tell `gone`, where the system says so.
+/// The builder, told to log the system ending the web view's process.
 pub fn watch_termination(
     builder: tauri::Builder<tauri::Wry>,
-    gone: impl Fn(&tauri::Webview<tauri::Wry>) + Send + Sync + 'static,
+    on_lost: fn(&tauri::Webview),
 ) -> tauri::Builder<tauri::Wry> {
-    Native::watch_termination(builder, Box::new(gone))
+    Native::watch_termination(builder, on_lost)
 }
 
 /// Logs where the web view is (a device test shows what the screen really holds, not what the code assumes).
