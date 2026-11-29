@@ -71,7 +71,7 @@ part, `mobile/tauri/js/mobile-bridge.js`, which assembles `host`:
 | `voice`, `engine` | The voice call the app runs itself (sidevoice-voice on the phone's microphone and speaker) and the engine it takes its models from: sherpa-onnx (Silero) and the remote providers on a phone (sidevoice-engine's README, "Android" and "iOS"). |
 | `microphone` | The system's own permission, never the webview's: AVFoundation's on iOS, the runtime permission on Android (`sidevoice-shared-tauri`'s `platform/microphone`). `openSettings` opens the app's page of the system's settings, and `help(language)` gives the app's own words for a blocked microphone on this phone (`mobile/tauri/i18n/native/<language>.json`, all eleven languages, English the fallback; D-HOST-OS). |
 | `pairings` | The pairings in the app's private storage (`mobile/tauri/src/pairings.rs`), not the webview's. |
-| `presence` | `{ media: "app" }`: the app owns the call's audio, so the page registers no Media Session and plays no Now Playing element of its own. The app answers the headset's play/pause and the lock screen's (the shared plugin's `platform/media_controls`: MediaPlayer on iOS, a `MediaSession` held by the call's service on Android; docs/MEDIA_CONTROLS.md). |
+| `presence` | `{ media: "app" }`: the app owns the call's audio, so the page registers no Media Session and plays no Now Playing element of its own. `screenAwake` keeps the screen on during a call when the person asked for it (Settings, Call): the page asks the app's own `keep_screen_on`, which sets iOS `isIdleTimerDisabled` / Android `FLAG_KEEP_SCREEN_ON` (below), since a phone's webview has no Screen Wake Lock that holds. The app answers the headset's play/pause and the lock screen's (the shared plugin's `platform/media_controls`: MediaPlayer on iOS, a `MediaSession` held by the call's service on Android; docs/MEDIA_CONTROLS.md). |
 | `shortcuts` | The headset's presses, the only shortcuts a phone has (docs/BRIDGE.md → "The shortcuts" → "The mobile app"): `get`, `subscribe` and `setHeadset`, reporting the `headset` group alone (`shortcuts: {}`, `inApp: false`) with what each press can do on this phone (`actions`, from the shared media controls' `presses`), so Settings › Shortcuts shows only that, with no platform check in the page. Single press: mute, and the double press: nothing, until chosen (say one thing, skip what is playing, or mute), where the press can do it. Kept in `headset.json` of the app's own files (`mobile/tauri/src/bridge.rs` (`headset`)), untouched by what a press can do; what the presses do is `shared/headset`'s, shared with the desktop. **iOS**: in a call only the AirPods / Beats Press to Mute reaches the app (a headset's other presses are hands-free call control, which goes to CallKit), opted in at launch through `AVAudioApplication` (docs/MEDIA_CONTROLS.md): the single press is reported as the system's mute alone and there is no double press, so the page shows a line and no choice. No Now Playing, no remote commands, at any time. **Android**: both presses, every action: the call service's `MediaSession` (`onPlay`, `onPause`, and `onSkipToNext` for the double press: the framework turns a headset's PLAY_PAUSE or HEADSETHOOK pressed twice within the system's double-tap time into it, with skip-to-next advertised only while the double press has an action, so that a single press is immediate otherwise), released with the service at hang-up. With "Treat calls as system calls" on, the system mutes: `managedBySystem`, the rows are read-only. |
 | `reach` | `{ plainHttpPrivate: true }`, as on the desktop. |
 | `deviceName` | The name the person gave the phone (`mobile/tauri/src/platform/device_name`), read when the window is made: on Android `Settings.Global` `device_name`, else `Settings.Secure` `bluetooth_name`, else the model (`Samsung SM-A600FN`), with no permission; on iOS `UIDevice.current.name`, which since iOS 16 is the generic model ("iPhone") without the user-assigned-device-name entitlement. Without it the page would name the phone from the webview's user agent ("Chrome on Android"). |
@@ -622,6 +622,79 @@ during an upload collapse into the newest one. Its one step is `cargo xtask mobi
      (TestFlight → Internal Testing); an internal build needs no beta review;
   5. the environment `testflight` exists with the deployment-branch rule.
 
+## Google Play internal testing
+
+`.github/workflows/mobile-android-play.yml` is the Android counterpart of TestFlight: it builds the Android App Bundle (AAB,
+which is what Play takes; the APK of "Signing" stays the nightly's download), signs it with the **same upload key**, and
+uploads it to the **internal testing** track of `ai.sidevoice.mobile`. It runs on every push to `main` and by hand, from
+`main` only; no pull request runs it. It is **off until the Play account exists**: while the repository secret
+`GOOGLE_PLAY_SERVICE_ACCOUNT_JSON` is absent or empty, the `gate` job says so in a notice, the build and upload jobs are
+skipped, and the run is green. Adding the secret is the whole switch.
+
+- `cargo xtask mobile bundle android --version-code N` builds the unsigned bundle (`tauri android build --aab`, both ABIs,
+  with `bundle.android.versionCode` set through `--config`), and `cargo xtask mobile sign android-bundle` signs it with
+  `jarsigner` and verifies it (`xtask/src/mobile/sign.rs`), into `dist/Sidevoice-android.aab`. No zipalign: Play makes the
+  APKs from the bundle, and the native libraries are 16 KB aligned by the NDK (r28 or later, `setup-android`).
+- **The build number** is `versionCode` = 10000 + the run number of this workflow, which only grows (Play refuses a `versionCode`
+  it has seen), the Android twin of the iOS build number. The offset leaves room below it: if the run number ever
+  restarts (the workflow file or the repository re-created), raise the offset past the last code Play has seen. A re-run of
+  a run whose upload was accepted fails: dispatch again. The bundle is not run through `check-16kb` (that reads an APK);
+  the signed APK build checks the same libraries.
+- **Secrets.** The keystore's three (`ANDROID_UPLOAD_KEYSTORE_B64`, `ANDROID_UPLOAD_KEYSTORE_PASSWORD`,
+  `ANDROID_UPLOAD_KEY_ALIAS`, "Signing" above) are read by the signing step alone; the service account's
+  `GOOGLE_PLAY_SERVICE_ACCOUNT_JSON` (the key file's contents, as is) by the `gate` and `upload` jobs alone, which run in the environment `google-play` and no build.
+  The upload is `r0adkll/upload-google-play`, pinned by SHA.
+- **Release status.** The upload asks for `completed` (the testers get the build at once). While the app has never had
+  a release published by hand, Play treats it as a draft app and refuses anything but `draft`
+  ("Only releases with status draft may be created on draft app"): set the repository **variable**
+  `GOOGLE_PLAY_RELEASE_STATUS` to `draft` until then (the release waits in the Console for a person to roll it out), and
+  delete it afterwards. Whether Play accepts `completed` on an internal track of a draft app is not documented by Google
+  (the sources below are third-party reports): the first dispatch tells.
+- Not verified yet: no run has been made (there is no account). The first dispatch after the secret is added is the test.
+
+**The operator's one-time steps**
+
+1. Create the developer account (below). An **organization** account needs the organization's verification to finish
+   before anything else works.
+2. Play Console → Create app: name, default language, App, Free; accept the declarations. Its package name is
+   **`ai.sidevoice.mobile`**, and it is fixed by the first upload (it cannot be changed).
+3. Upload the **first AAB by hand**, and it must be one **from a CI run** (never one built or numbered by hand: its
+   `versionCode` has to be below every later one). Dispatch the workflow (Actions → mobile-android-play → Run workflow,
+   on `main`): by hand it builds and signs the bundle even while the upload is off, and keeps it as the artifact
+   `Sidevoice-android-signed-aab`. Then Testing → Internal testing → Create new release → upload that AAB, accept **Play App
+   Signing** (Google keeps the app signing key; the upload key is the one in the secrets above; if Play asks to enrol,
+   choose "use Play App Signing"), name it, save and roll out. Play's API cannot create an app's first release, and
+   uploads before one exists fail with a permissions-style error.
+4. Internal testing → Testers: create an email list (up to 100 testers) and tick it; share the opt-in link with them.
+   Internal testing needs no review and is available in minutes.
+5. Google Cloud: create (or pick) a project, enable the **Google Play Android Developer API**, create a **service
+   account** (no roles needed in Cloud), and create a JSON key for it.
+6. Play Console → Users and permissions → Invite new users: the service account's email, with the app's permissions
+   **Release to testing tracks** (and "View app information"). (Since 2024 Google no longer asks for the "API access" page:
+   the account is invited like a person. It can take some minutes to apply.)
+7. GitHub → Settings → Environments → New environment `google-play`, with Deployment branches set to **Selected
+   branches: `main`**, and add the secret `GOOGLE_PLAY_SERVICE_ACCOUNT_JSON` **to that environment** (not to the repository,
+   where any branch carrying a workflow could read it), with the JSON key file's whole contents; delete the key file from the laptop. If step 3 left the app as a draft, add the variable
+   `GOOGLE_PLAY_RELEASE_STATUS` = `draft` (above).
+8. Dispatch the workflow (Actions → mobile-android-play → Run workflow, on `main`) and check that the build shows in the
+   internal track.
+
+**The account.** Pay the one-time registration fee (USD 25). For a company, choose **organization**, which needs:
+a valid **D-U-N-S number** for the legal entity (free from Dun & Bradstreet, and Google warns it can take up to 30
+days: ask for it first), the organization's website, a verified developer email and a verified phone number (the
+organization's, a number Google can reach; the website is verified before the phone), and the identity documents
+Play asks for. A personal account created after 13 November 2023 must also run a closed test with 12 opted-in testers for 14 days before it may apply for
+production access (Google's documented rule); organization accounts are not named by that rule (Google's page is about personal accounts only), which is a reason to register as one. Internal testing,
+which is all this workflow uses, has no such rule.
+
+Sources: [Required information to create a Play Console developer account](https://support.google.com/googleplay/android-developer/answer/13628312),
+[Verify your developer identity information](https://support.google.com/googleplay/android-developer/answer/10841920),
+[Google's note on D-U-N-S verification (2023)](https://android-developers.googleblog.com/2023/07/boosting-trust-and-transparency-in-google-play.html),
+[Codemagic: common Google Play errors](https://docs.codemagic.io/troubleshooting/common-google-play-errors/) (first version by hand, the draft-app error),
+[graywolf#620](https://github.com/chrissnell/graywolf/pull/620) (draft releases on a draft app),
+[App testing requirements for new personal developer accounts](https://support.google.com/googleplay/android-developer/answer/14151465) (the 12 testers, 14 days).
+Re-read Google's pages when the account is created: they change.
+
 ## The audio session log (iOS)
 
 **The log.** The app's file (target `audio`, `info`) has one line per moment, each with the
@@ -669,14 +742,14 @@ paused).
 - On iOS the audio session is activated again first (if a voice call has audio open), under the same lock as the session's
   activation and deactivation by the calls, so it is never active after the last call's audio has stopped.
 
-## Downloads keep the screen on
+## The screen stays on (downloads, the call)
 
 The system suspends the app soon after the screen turns off, and a model download (the engine, inside the app's process) stops with it.
 While any install job runs, the screen is kept on: the host tells the app when the first download starts and the last one ends
-(`DownloadActivity`, one of `Hooks`), `mobile/tauri/src/downloads.rs` passes that to the plugin's `keep_screen_on`, which sets iOS
+(`DownloadActivity`, one of `Hooks`), `mobile/tauri/src/screen.rs` passes that to the plugin's `keep_screen_on`, which sets iOS
 `UIApplication.isIdleTimerDisabled` (on the main thread) or Android's `FLAG_KEEP_SCREEN_ON` on the activity's window
 (`MobilePlugin.keepScreenOn`). The engine resumes a partial file with an HTTP range request, so a download that the system
-interrupts anyway (the person left the app) goes on where it stopped. Native background downloads are not here
+interrupts anyway (the person left the app) goes on where it stopped. The call asks the same way through the page's `host.presence.screenAwake` (the app's own command `keep_screen_on`); `Screen` keeps both reasons, so a call ending does not turn the screen off under a download, nor the reverse. The reasons record what is wanted and `sync` brings the system to it, from a blocking thread (the plugin waits on Kotlin, which answers on the main thread): the last change wins, a system call that failed is tried again by the next, and a page that loads anew lets go of the call's reason. Native background downloads are not here
 (sidevoice-desktop#361, option 2).
 
 ## Not here yet
