@@ -14,6 +14,8 @@
 pub(crate) fn web_view_lost(webview: &tauri::Webview) {
     let app = webview.app_handle().clone();
     if let Some(host) = app.try_state::<AppHost>().map(|host| host.inner().clone()) {
+        // Its call links close now (the room parks the call): the page is gone, and the reload may be waited for.
+        host.page_lost_links();
         tauri::async_runtime::spawn(async move { host.page_lost().await });
     }
     // A page that goes again at once is not loaded again at once, and not for ever: past the cap the call it lost is given up
