@@ -119,6 +119,7 @@ pub fn accelerator_name(accelerator: Accelerator) -> String {
         Accelerator::Cpu => "cpu",
         Accelerator::Cuda => "cuda",
         Accelerator::Metal => "metal",
+        Accelerator::Vulkan => "vulkan",
         Accelerator::WebGpu => "webgpu",
         Accelerator::Wasm => "wasm",
         _ => "unknown",
