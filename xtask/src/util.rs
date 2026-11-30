@@ -28,6 +28,12 @@ pub fn repo() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).parent().expect("xtask/ is in the repository").to_path_buf()
 }
 
+/// Cargo's target directory: `CARGO_TARGET_DIR` when set (a Windows runner sets a short one: CMake's compiler check in
+/// whisper.cpp's nested Vulkan build fails past 260 characters), else `target/` in the repository.
+pub fn target_dir() -> PathBuf {
+    std::env::var_os("CARGO_TARGET_DIR").map_or_else(|| repo().join("target"), PathBuf::from)
+}
+
 /// Where the commands keep their logs and scratch files: `target/xtask/<name>` in the repository (ignored by git).
 pub fn work(name: &str) -> Result<PathBuf> {
     let dir = repo().join("target/xtask").join(name);
@@ -642,7 +648,7 @@ impl TauriBuild<'_> {
 
     /// Where cargo leaves the app's binary: `target/<triple>/release`, or `target/release` for the host's own.
     pub fn release_dir(&self) -> PathBuf {
-        let mut dir = repo().join("target");
+        let mut dir = target_dir();
         if let Some(target) = self.target {
             dir.push(target);
         }
