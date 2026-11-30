@@ -17,7 +17,7 @@
 
 use std::path::{Path, PathBuf};
 
-use crate::util::{ensure, fresh_dir, repo, target_dir};
+use crate::util::{ensure, fresh_dir, target_dir};
 use crate::Result;
 
 #[cfg_attr(target_os = "macos", path = "debug_files/macos.rs")]

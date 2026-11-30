@@ -43,6 +43,14 @@ runs:
     # one. The pinned LunarG SDK on both (it exports VULKAN_SDK and puts glslc on the PATH): the Linux packaging job stays
     # on ubuntu-22.04, which has no `glslc` package. On Windows also the Ninja generator, because ggml's shader generator is a
     # nested CMake project that the Visual Studio generator races on (engine README, "Vulkan").
+    # The Vulkan loader's development files (libvulkan.so, which the engine links against; the app does not need the loader to run)
+    # come from apt, as in the engine's CI.
+    - if: runner.os == 'Linux' && runner.arch == 'X64'
+      shell: bash
+      run: |
+        set -euo pipefail
+        sudo apt-get update
+        sudo apt-get install -y --no-install-recommends libvulkan-dev
     - if: (runner.os == 'Linux' && runner.arch == 'X64') || runner.os == 'Windows'
       uses: jakoch/install-vulkan-sdk-action@7fe84289ddbf750f7eff9f8e4588e600e1dd06c8 # v1.8.1
       with:
