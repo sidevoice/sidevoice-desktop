@@ -17,7 +17,7 @@
 
 use std::path::{Path, PathBuf};
 
-use crate::util::{ensure, fresh_dir, repo};
+use crate::util::{ensure, fresh_dir, repo, target_dir};
 use crate::Result;
 
 #[cfg_attr(target_os = "macos", path = "debug_files/macos.rs")]
@@ -36,9 +36,9 @@ trait Os {
 /// The app's executable, without the OS's suffix.
 pub const BINARY: &str = "sidevoice-desktop";
 
-/// Where the debug files are left: `target/debug-files`.
+/// Where the debug files are left: `debug-files` in cargo's target directory (`target/` unless `CARGO_TARGET_DIR` says otherwise).
 pub fn dir() -> PathBuf {
-    repo().join("target").join("debug-files")
+    target_dir().join("debug-files")
 }
 
 /// Splits the debug files off the binary cargo made in `build` (`target/<triple>/release`, or `target/release`) into [`dir`], and

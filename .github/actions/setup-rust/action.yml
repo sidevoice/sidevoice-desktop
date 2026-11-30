@@ -40,15 +40,10 @@ runs:
         rustc --version
     # whisper.cpp's Vulkan backend (sidevoice-engine 0.15, whisper-rs's `vulkan` feature on Windows and Linux x86_64) needs
     # the Vulkan headers and `glslc`, the shader compiler, at build time; the loader and a GPU are only needed to run on
-    # one. Linux: apt. Windows: the pinned LunarG SDK (exports VULKAN_SDK) and the Ninja generator, because ggml's shader
-    # generator is a nested CMake project that the Visual Studio generator races on (engine README, "Vulkan").
-    - if: runner.os == 'Linux' && runner.arch == 'X64'
-      shell: bash
-      run: |
-        set -euo pipefail
-        sudo apt-get update
-        sudo apt-get install -y --no-install-recommends libvulkan-dev glslc
-    - if: runner.os == 'Windows'
+    # one. The pinned LunarG SDK on both (it exports VULKAN_SDK and puts glslc on the PATH): the Linux packaging job stays
+    # on ubuntu-22.04, which has no `glslc` package. On Windows also the Ninja generator, because ggml's shader generator is a
+    # nested CMake project that the Visual Studio generator races on (engine README, "Vulkan").
+    - if: (runner.os == 'Linux' && runner.arch == 'X64') || runner.os == 'Windows'
       uses: jakoch/install-vulkan-sdk-action@7fe84289ddbf750f7eff9f8e4588e600e1dd06c8 # v1.8.1
       with:
         vulkan_version: 1.4.321.1

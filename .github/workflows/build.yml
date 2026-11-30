@@ -429,6 +429,10 @@ jobs:
     name: Windows (installer)
     needs: changes
     runs-on: windows-latest
+    env:
+      # A short target directory: CMake's compiler check in whisper.cpp's nested Vulkan build runs cl.exe on a path about 220
+      # characters below it, and cl.exe fails past 260 (C1083), which the checkout's own target/ already is. xtask follows it.
+      CARGO_TARGET_DIR: D:\t
     steps:
       - uses: actions/checkout@v4
         with:
@@ -470,12 +474,12 @@ jobs:
         env:
           SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN }}
         run: |
-          cargo xtask sentry upload sidevoice-desktop target/debug-files
+          cargo xtask sentry upload sidevoice-desktop ${{ env.CARGO_TARGET_DIR }}/debug-files
       # The Windows app starts: the bundled interface comes up in WebView2 (no settings; a throwaway runner only).
       - name: First open (no settings), the bundled interface comes up
         run: cargo xtask release first-open
       - name: Record produced bundle file lists
-        run: cargo xtask packaging files target/release/bundle packaging-windows.txt
+        run: cargo xtask packaging files ${{ env.CARGO_TARGET_DIR }}/release/bundle packaging-windows.txt
       - uses: actions/upload-artifact@v4
         with:
           name: packaging-windows
@@ -484,8 +488,8 @@ jobs:
         with:
           name: Sidevoice-Windows-x64
           path: |
-            target/release/bundle/nsis/*.exe
-            target/release/bundle/nsis/*.exe.sig
+            ${{ env.CARGO_TARGET_DIR }}/release/bundle/nsis/*.exe
+            ${{ env.CARGO_TARGET_DIR }}/release/bundle/nsis/*.exe.sig
           retention-days: 7
           if-no-files-found: error
       # Last, so the installer and its first open always run: the same tests the Linux job runs, here with the
