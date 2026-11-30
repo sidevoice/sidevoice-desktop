@@ -1,5 +1,21 @@
 # Changelog
 
+## [0.7.0](https://github.com/sidevoice/sidevoice-desktop/compare/v0.6.0...v0.7.0) (2026-11-30)
+
+
+### Features
+
+* **call:** rejoin a call the page lost, and keep the turn being said ([#546](https://github.com/sidevoice/sidevoice-desktop/issues/546)) ([d9fec10](https://github.com/sidevoice/sidevoice-desktop/commit/d9fec10d21a38fc6754227daacb8eef45a4abed7))
+* **call:** the app holds the call's link to the room (host.callLink) ([#551](https://github.com/sidevoice/sidevoice-desktop/issues/551)) ([0de1232](https://github.com/sidevoice/sidevoice-desktop/commit/0de1232025283caaaf14a160ce0cb714639065a6))
+* **logs:** give the viewer the app's own log ([#544](https://github.com/sidevoice/sidevoice-desktop/issues/544)) ([1bc7a7a](https://github.com/sidevoice/sidevoice-desktop/commit/1bc7a7a6007416e924987f3bff9b0ae37bd2b0b0))
+
+
+### Bug Fixes
+
+* **call:** log page loads, hang-ups and web view termination; no meters to a hidden page ([#543](https://github.com/sidevoice/sidevoice-desktop/issues/543)) ([85c26a3](https://github.com/sidevoice/sidevoice-desktop/commit/85c26a39e8db4ca450eba0655182fdfe5a4932a2))
+* **ios:** reload the web view when iOS kills its content process ([#548](https://github.com/sidevoice/sidevoice-desktop/issues/548)) ([d876828](https://github.com/sidevoice/sidevoice-desktop/commit/d876828d95dd820f8ed790904c4da8dc6d6c53be))
+* **mobile:** keep the screen on during a call through the app ([#550](https://github.com/sidevoice/sidevoice-desktop/issues/550)) ([942ac7a](https://github.com/sidevoice/sidevoice-desktop/commit/942ac7a33fc5f76703c0671de508e8b7fb2e02a5))
+
 ## [0.6.0](https://github.com/sidevoice/sidevoice-desktop/compare/v0.5.1...v0.6.0) (2026-11-19)
 
 
