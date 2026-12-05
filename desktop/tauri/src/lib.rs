@@ -10,6 +10,7 @@
 //! - `room-N`: the bundled interface. Created at launch, and again (N grows) when it is gone. Closing it hides it; the
 //!   app keeps running.
 //! - `call-controls`: the call controls card (`src/call_controls.rs`), floating over other apps during a call.
+//! - `transcript`: the transcript's own window (`src/call_controls/transcript.rs`), opened from the card's ring.
 
 #[cfg(test)]
 mod acl;
@@ -661,6 +662,22 @@ pub fn run() {
             Ok(())
         })
         .on_window_event(|window, event| {
+            if window.label() == call_controls::transcript::LABEL {
+                match event {
+                    WindowEvent::Moved(_) | WindowEvent::Resized(_) => {
+                        if let Some(w) = window.app_handle().get_webview_window(window.label()) {
+                            call_controls::transcript::moved(window.app_handle(), &w);
+                        }
+                    }
+                    // Its system ×: put away (closed, as the page's ×), never destroyed.
+                    WindowEvent::CloseRequested { api, .. } => {
+                        api.prevent_close();
+                        call_controls::transcript::close_requested(window.app_handle());
+                    }
+                    _ => {}
+                }
+                return;
+            }
             if window.label() == call_controls::LABEL {
                 if let WindowEvent::ScaleFactorChanged { .. } = event {
                     call_controls::scale_changed(window.app_handle());

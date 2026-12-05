@@ -16,6 +16,7 @@
   "tray.show": "显示 Sidevoice",
   "tray.settings": "设置…",
   "tray.quit": "退出 Sidevoice",
+  "transcript.title": "文字记录",
   "microphone.help_macos": "打开“系统设置 › 隐私与安全性 › 麦克风”，然后打开 Sidevoice 的开关。之后请再检查一次。",
   "microphone.help_windows": "打开“设置 › 隐私和安全性 › 麦克风”，然后打开“麦克风访问权限”和“允许桌面应用访问麦克风”。之后请再检查一次。",
   "microphone.help_linux": "请检查系统的隐私和声音设置是否允许 Sidevoice 使用麦克风。之后请再检查一次。",

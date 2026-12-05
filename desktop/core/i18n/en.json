@@ -16,6 +16,7 @@
   "tray.show": "Show Sidevoice",
   "tray.settings": "Settings…",
   "tray.quit": "Quit Sidevoice",
+  "transcript.title": "Transcript",
   "microphone.help_macos": "Open System Settings › Privacy & Security › Microphone and turn on Sidevoice. Then check again.",
   "microphone.help_windows": "Open Settings › Privacy & security › Microphone and turn on “Microphone access” and “Let desktop apps access your microphone”. Then check again.",
   "microphone.help_linux": "Check that your system’s privacy and sound settings let Sidevoice use the microphone. Then check again.",

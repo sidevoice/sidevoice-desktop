@@ -16,6 +16,7 @@
   "tray.show": "Sidevoice を表示",
   "tray.settings": "設定…",
   "tray.quit": "Sidevoice を終了",
+  "transcript.title": "文字起こし",
   "microphone.help_macos": "システム設定 › プライバシーとセキュリティ › マイクを開き、Sidevoice をオンにしてください。そのあと、もう一度確認してください。",
   "microphone.help_windows": "設定 › プライバシーとセキュリティ › マイクを開き、「マイクへのアクセス」と「デスクトップ アプリがマイクにアクセスできるようにする」をオンにしてください。そのあと、もう一度確認してください。",
   "microphone.help_linux": "お使いのシステムのプライバシーとサウンドの設定で、Sidevoice がマイクを使えるようになっているか確認してください。そのあと、もう一度確認してください。",

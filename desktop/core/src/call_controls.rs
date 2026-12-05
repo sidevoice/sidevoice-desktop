@@ -180,12 +180,19 @@ pub fn window_at(rest: Point, anchor: Rect, window: Size, work: Rect) -> Point {
 }
 
 /// The room the card's resting box (its [`anchor`]) has to each side before the work area ends, in logical pixels, whole:
-/// the card's `room` (call-controls/host.ts). Measured from where the card rests, not from where its window is now, which
+/// the card's `room` (call-controls/host.ts): `left` and `right` to its sides, `below` and `above` to its bottom and top
+/// edges (what opens from the card by itself opens below it while `below` holds it, else above: the web's open-side.ts). Measured from where the card rests, not from where its window is now, which
 /// [`fit`] may have moved in: the page slides its voice text inward by what is missing here, so the window need not move
 /// for it, and the two never both correct the same overhang. Never negative, and whole pixels rounded down: the room is
 /// never overstated, so a text that fits it never reaches past the edge.
 pub fn room(rest: Point, anchor: Rect, work: Rect) -> Room {
-    Room { left: (rest.x - work.x).max(0.0).floor(), right: (work.right() - (rest.x + anchor.width)).max(0.0).floor() }
+    let whole = |v: f64| v.max(0.0).floor();
+    Room {
+        left: whole(rest.x - work.x),
+        right: whole(work.right() - (rest.x + anchor.width)),
+        below: whole(work.bottom() - (rest.y + anchor.height)),
+        above: whole(rest.y - work.y),
+    }
 }
 
 /// Where the pointer holds the card when a drag starts: the point of the card's box ([`anchor`]) under it, in the box's own logical
@@ -203,16 +210,18 @@ pub fn dragged(pointer: Point, grab: Option<Point>, anchor: Rect, unit: f64) -> 
     grab.map(|g| Point { x: pointer.x - (g.x + anchor.x) * unit, y: pointer.y - (g.y + anchor.y) * unit })
 }
 
-/// What [`room`] says: the distances from the card's box to the work area's left and right edges.
+/// What [`room`] says: the distances from the card's box to the work area's left, right, bottom and top edges.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Room {
     pub left: f64,
     pub right: f64,
+    pub below: f64,
+    pub above: f64,
 }
 
 impl Room {
     pub fn json(self) -> serde_json::Value {
-        serde_json::json!({ "left": self.left, "right": self.right })
+        serde_json::json!({ "left": self.left, "right": self.right, "below": self.below, "above": self.above })
     }
 }
 
@@ -366,6 +375,50 @@ pub fn fit(rest: Point, size: Size, work: Rect) -> Point {
     Point { x, y }
 }
 
+/// Whether the transcript's own window shows (web call-controls/host.ts `transcript`): opened from the card's ring and not
+/// closed since, and where the card itself would show by the rule ([`wanted`]: switched on, in a call, the room's stage
+/// out of view unless the card is always shown). Hiding the card for now (its ×, the tray's "hide") leaves the transcript
+/// as the person left it: it was opened by hand, and is closed by hand (the ring's button or the window's own ×).
+pub fn transcript_shown(open: bool, enabled: bool, joined: bool, stage_in_view: bool, always_shown: bool) -> bool {
+    open && wanted(enabled, joined, false, stage_in_view, always_shown)
+}
+
+/// The transcript's window the first time it opens (logical pixels, its content: the system's frame is around it).
+pub const TRANSCRIPT_SIZE: Size = Size { width: 360.0, height: 480.0 };
+/// The least the person may make it.
+pub const TRANSCRIPT_MIN: Size = Size { width: 280.0, height: 240.0 };
+/// How far from the work area's right edge it first opens.
+const TRANSCRIPT_INSET: f64 = 24.0;
+
+/// Where the person left the transcript's window: on which display (its key), its frame's top-left corner there (that
+/// display's logical pixels, from its work area's corner) and its content's size.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct TranscriptFrame {
+    pub display: String,
+    pub at: Point,
+    pub size: Size,
+}
+
+/// Where the transcript's window goes on `display` (its frame's top-left corner, logical) and its content's size, `chrome`
+/// being what the system's frame adds round the content: where the person left it on that display, else against the right
+/// of the work area, in the middle of its height, at the size it was left at (or [`TRANSCRIPT_SIZE`]). Never larger than
+/// the work area allows nor smaller than [`TRANSCRIPT_MIN`], and kept inside the work area.
+pub fn transcript_frame(saved: Option<&TranscriptFrame>, display: &Display, chrome: Size) -> (Point, Size) {
+    let work = display.work;
+    let wanted = saved.map_or(TRANSCRIPT_SIZE, |s| s.size);
+    let side = |v: f64, least: f64, room: f64| v.min(room).max(least);
+    let size = Size {
+        width: side(wanted.width, TRANSCRIPT_MIN.width, work.width - chrome.width),
+        height: side(wanted.height, TRANSCRIPT_MIN.height, work.height - chrome.height),
+    };
+    let outer = Size { width: size.width + chrome.width, height: size.height + chrome.height };
+    let at = match saved {
+        Some(s) if s.display == display.key => s.at,
+        _ => Point { x: work.right() - outer.width - TRANSCRIPT_INSET, y: work.y + (work.height - outer.height) / 2.0 },
+    };
+    (keep_inside(at, outer, work), size)
+}
+
 /// The corner of the picture-in-picture the person resizes it by (its grip, toward the middle of the screen).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -404,6 +457,9 @@ pub struct Placements {
     /// The picture-in-picture's window (its margin included) as last resized: the card's "Custom" size.
     #[serde(default)]
     pub sizes: BTreeMap<String, Size>,
+    /// Where the transcript's own window was left, and its size.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub transcript: Option<TranscriptFrame>,
 }
 
 pub const PLACEMENTS_FILE: &str = "call-controls.json";
@@ -424,9 +480,10 @@ impl Placements {
         fs::rename(tmp, dir.join(PLACEMENTS_FILE))
     }
 
-    /// Whether the person moved or resized the card anywhere: "Reset size and position" has something to forget.
+    /// Whether the person moved or resized the card (or the transcript's window) anywhere: "Reset size and position" has
+    /// something to forget.
     pub fn moved(&self) -> bool {
-        !self.displays.is_empty() || !self.sizes.is_empty()
+        !self.displays.is_empty() || !self.sizes.is_empty() || self.transcript.is_some()
     }
 }
 
@@ -528,20 +585,34 @@ mod tests {
     #[test]
     fn room_is_the_distance_from_the_resting_box_to_each_edge_of_the_work_area() {
         let box_ = Rect { x: 0.0, y: 0.0, width: 200.0, height: 200.0 };
+        let sides = |r: Room| (r.left, r.right);
+        let ends = |r: Room| (r.below, r.above);
         // Mid-screen: plenty either side.
-        assert_eq!(room(Point { x: 600.0, y: 100.0 }, box_, WORK), Room { left: 600.0, right: 640.0 });
+        assert_eq!(sides(room(Point { x: 600.0, y: 100.0 }, box_, WORK)), (600.0, 640.0));
         // Against the left edge, then the right edge (the work area starts at x 0 and ends at 1440).
-        assert_eq!(room(Point { x: 0.0, y: 100.0 }, box_, WORK), Room { left: 0.0, right: 1240.0 });
-        assert_eq!(room(Point { x: 1240.0, y: 100.0 }, box_, WORK), Room { left: 1240.0, right: 0.0 });
+        assert_eq!(sides(room(Point { x: 0.0, y: 100.0 }, box_, WORK)), (0.0, 1240.0));
+        assert_eq!(sides(room(Point { x: 1240.0, y: 100.0 }, box_, WORK)), (1240.0, 0.0));
         // A work area that does not start at 0: the distance is from its own edge.
         let second = Rect { x: 100.0, y: 0.0, width: 1000.0, height: 800.0 };
-        assert_eq!(room(Point { x: 130.5, y: 0.0 }, box_, second), Room { left: 30.0, right: 769.0 });
+        assert_eq!(sides(room(Point { x: 130.5, y: 0.0 }, box_, second)), (30.0, 769.0));
         // Never overstated: a fractional room is rounded down on each side.
-        assert_eq!(room(Point { x: 10.9, y: 0.0 }, box_, WORK), Room { left: 10.0, right: 1229.0 });
+        assert_eq!(sides(room(Point { x: 10.9, y: 0.0 }, box_, WORK)), (10.0, 1229.0));
         // A box wider than the work area has no room, never a negative one.
         let wide = Rect { x: 0.0, y: 0.0, width: 2000.0, height: 10.0 };
-        assert_eq!(room(Point { x: 0.0, y: 0.0 }, wide, WORK), Room { left: 0.0, right: 0.0 });
-        assert_eq!(Room { left: 3.0, right: 4.0 }.json(), serde_json::json!({ "left": 3.0, "right": 4.0 }));
+        assert_eq!(sides(room(Point { x: 0.0, y: 0.0 }, wide, WORK)), (0.0, 0.0));
+        // Below and above: to the work area's bottom (25 + 850 = 875) and top (25, under the menu bar) edges.
+        assert_eq!(ends(room(Point { x: 600.0, y: 100.0 }, box_, WORK)), (575.0, 75.0));
+        // Against the top edge: nothing above; against the bottom edge: nothing below.
+        assert_eq!(ends(room(Point { x: 600.0, y: 25.0 }, box_, WORK)), (650.0, 0.0));
+        assert_eq!(ends(room(Point { x: 600.0, y: 675.0 }, box_, WORK)), (0.0, 650.0));
+        // Rounded down, and never negative for a box taller than the work area.
+        assert_eq!(ends(room(Point { x: 600.0, y: 100.7 }, box_, WORK)), (574.0, 75.0));
+        let tall = Rect { x: 0.0, y: 0.0, width: 10.0, height: 2000.0 };
+        assert_eq!(ends(room(Point { x: 0.0, y: 25.0 }, tall, WORK)), (0.0, 0.0));
+        assert_eq!(
+            Room { left: 3.0, right: 4.0, below: 5.0, above: 6.0 }.json(),
+            serde_json::json!({ "left": 3.0, "right": 4.0, "below": 5.0, "above": 6.0 })
+        );
     }
 
     /// The whole rule (#165), every case: the card shows when switched on, in a call, not hidden for now, and either
@@ -776,6 +847,49 @@ mod tests {
     }
 
     #[test]
+    fn the_transcript_shows_once_opened_where_the_card_would() {
+        for bits in 0..32u8 {
+            let [open, enabled, joined, in_view, always] = [0, 1, 2, 3, 4].map(|i| bits & (1 << i) != 0);
+            let expected = open && enabled && joined && (always || !in_view);
+            assert_eq!(transcript_shown(open, enabled, joined, in_view, always), expected, "{bits:05b}");
+        }
+        // The room in front: put away, still open (the ring says so), back when the room goes.
+        assert!(!transcript_shown(true, true, true, true, false));
+        assert!(transcript_shown(true, true, true, false, false));
+    }
+
+    #[test]
+    fn the_transcript_opens_on_the_right_then_where_it_was_left_and_always_inside() {
+        let display = Display::new("Built-in", 1.0, Point { x: 0.0, y: 25.0 }, Size { width: 1440.0, height: 850.0 });
+        let chrome = Size { width: 0.0, height: 28.0 };
+        // First time: against the right (24 px in), in the middle of the height, at its first size.
+        let (at, size) = transcript_frame(None, &display, chrome);
+        assert_eq!(size, TRANSCRIPT_SIZE);
+        assert_eq!(at, Point { x: 1440.0 - 360.0 - 24.0, y: (850.0 - 508.0) / 2.0 });
+        // Left somewhere on this display: there, at its size.
+        let left = TranscriptFrame {
+            display: display.key.clone(),
+            at: Point { x: 100.0, y: 50.0 },
+            size: Size { width: 500.0, height: 600.0 },
+        };
+        assert_eq!(transcript_frame(Some(&left), &display, chrome), (Point { x: 100.0, y: 50.0 }, left.size));
+        // Left where the work area no longer reaches: moved in.
+        let off = TranscriptFrame { at: Point { x: 1300.0, y: 800.0 }, ..left.clone() };
+        assert_eq!(transcript_frame(Some(&off), &display, chrome).0, Point { x: 940.0, y: 222.0 });
+        // Left on another display: its size, the first place on this one.
+        let elsewhere = TranscriptFrame { display: "DELL@1440,0".into(), ..left.clone() };
+        assert_eq!(transcript_frame(Some(&elsewhere), &display, chrome), (Point { x: 916.0, y: 111.0 }, left.size));
+        // Never larger than the work area, never under its least.
+        let huge = TranscriptFrame { size: Size { width: 5000.0, height: 5000.0 }, ..left.clone() };
+        assert_eq!(
+            transcript_frame(Some(&huge), &display, chrome),
+            (Point { x: 0.0, y: 0.0 }, Size { width: 1440.0, height: 822.0 })
+        );
+        let tiny = TranscriptFrame { size: Size { width: 10.0, height: 10.0 }, ..left };
+        assert_eq!(transcript_frame(Some(&tiny), &display, chrome).1, TRANSCRIPT_MIN);
+    }
+
+    #[test]
     fn placements_and_sizes_are_remembered_per_display() {
         let dir = std::env::temp_dir().join(format!("sidevoice-call-controls-{}", std::process::id()));
         let _ = fs::remove_dir_all(&dir);
@@ -787,6 +901,12 @@ mod tests {
             .insert("Built-in Retina Display".into(), Spot { corner: Corner::BottomLeft, dx: 10.0, dy: 30.0 });
         placements.sizes.insert("Built-in Retina Display".into(), Size { width: 500.0, height: 400.0 });
         assert!(placements.moved());
+        placements.transcript = Some(TranscriptFrame {
+            display: "Built-in Retina Display".into(),
+            at: Point { x: 1.0, y: 2.0 },
+            size: TRANSCRIPT_SIZE,
+        });
+        assert!(Placements { transcript: placements.transcript.clone(), ..Default::default() }.moved());
         placements.save(&dir).unwrap();
         assert_eq!(Placements::load(&dir), placements);
         fs::write(dir.join(PLACEMENTS_FILE), "{ broken").unwrap();
