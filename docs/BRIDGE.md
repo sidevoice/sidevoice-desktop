@@ -630,14 +630,30 @@ controls" (the page's `host.callControls`, below) shows it during a call even wh
   position) as the corner of the work area nearest to it and its distance from that corner (core `Spot`), in that
   display's own logical pixels: a card against an edge stays against it in any format or size. The app moves it on the
   desktop's own coordinates (physical pixels on Windows and X11, points on macOS), so displays of different scales
-  agree. It tells the card which half of the work area it is in (`place`), on show and after a drag, so captions and
-  lists open toward the middle of the screen.
+  agree. It tells the card which half of the work area it is in (`place`), on show and after a drag, and how much room its
+  resting box has to each edge of the work area (`room`, below): what opens from the card by itself opens below it
+  while `room.below` holds it, else above (the web's `open-side.ts`).
 - **Its size**: the page's (format and Small / Medium / Large are the web's, `layout`). The picture-in-picture says it
   may be resized (`layout`'s `resizable.minWidth` and `minHeight`, 374 x 354: 350 x 330 px of card and its margin); its grip calls
   `resize`, and the window follows the pointer with the opposite corner still, free in both directions (the window's
   aspect changes; the page fits its 16:9 stage inside; core `resized`). That size is remembered per display and pushed to the card as `size` (margin included; `null`
   at the preset sizes), the card's "Custom". Not on Wayland, where the bridge offers no `resize`. Settings' "Reset size
-  and position" (`resetPlace`) forgets every place and size.
+  and position" (`resetPlace`) forgets every place and size, the transcript window's included.
+- **The transcript's window** (`src/call_controls/transcript.rs`, label `transcript`) loads `voice/transcript.html` from
+  the same bundled web, and hears the card's seam (the same `call-controls-bridge.js`, without `resize`): `subscribe`
+  with the whole state, the call's `facts` included, and `run`. It is offered wherever the window could be created: the
+  card's state then has `transcript: {open}`, and its ring a button that runs `toggle-transcript`, as the page's own ×
+  does (the only command the transcript's window may run) and the window's system × too. Closed at launch and when a call
+  ends; while open it shows where the card would by the rule (core `call_controls::transcript_shown`: switched on, in a
+  call, the stage out of view unless the card is always shown) — the card's × and the tray's "hide" leave it as it is.
+  `open` is whether the person has it open: it is on screen whenever the card is by the rule. Unlike the card it has the
+  system's frame (title "Transcript", in the app's language): moved by its title bar, resized by its edges (at least 280
+  x 240), always on top, on every Space or virtual desktop, no taskbar button, and never focused (the pointer scrolls and
+  clicks it; it never takes the keyboard from the person's app). The first time it opens against the right of the work
+  area of the card's display, 360 x 480; then where it was left and at its size (`call-controls.json`'s `transcript`,
+  core `TranscriptFrame`, kept inside the work area; core `transcript_frame`). On Wayland the compositor places it.
+  Its webview denies every permission request, as the card's. The history it shows is the call's `facts` as the room
+  relays them for the card (its last 40 records): the whole thread needs the room to relay it.
 
 The card's page talks to the app only through `window.__sidevoiceHost.host.callControls`, which
 `desktop/tauri/js/call-controls-bridge.js` defines (injected, bound to the app's own origin):
@@ -645,25 +661,28 @@ The card's page talks to the app only through `window.__sidevoiceHost.host.callC
 | Card → app | |
 |---|---|
 | `subscribe(listener)` → `stop` | the whole state now, then on every change (`call_controls_ready` asks the app for it) |
-| `run({command, …})` | `call_controls_run`: `open-app` (the app shows the room), `hide` (the card's ×: hidden as from the tray), `dismiss` (the exit notice's Close: the card goes at once; it never outlasts the call), or one of the room commands above, which the app parses (`bridge::Command`) before it carries it to the room (`open-settings` brings the room in front first). After `select-audio-device` the card hears its devices `busy` at once, until the app next tells it the call (or 3 s pass): the device still chosen is never read as the room refusing the new one |
+| `run({command, …})` | `call_controls_run`: `open-app` (the app shows the room), `hide` (the card's ×: hidden as from the tray), `dismiss` (the exit notice's Close: the card goes at once; it never outlasts the call), `toggle-transcript` (the transcript's window opened or closed, and `transcript` told again; from the card or the transcript's window, during a call), or one of the room commands above, which the app parses (`bridge::Command`) before it carries it to the room (`open-settings` brings the room in front first). After `select-audio-device` the card hears its devices `busy` at once, until the app next tells it the call (or 3 s pass): the device still chosen is never read as the room refusing the new one |
 | `layout({width, height, card?, resizable?})` | `call_controls_layout`: the card's size with its shadow margin, where its body is in it (`{x, y, width, height}`), and the picture's least width and height when it may be resized; the window takes the size and is placed by its body |
 | `drag(phase)` | `call_controls_drag`: `start`, `move`, `end`; the card's body stays exactly where the pointer took it (the app reads the pointer), the window round it as the page lays it out then, at the scale of the display under the pointer (core `grab`, `dragged`: a `layout` mid-drag moves the window, never the body; one that lands after the drop follows nothing), and it is dropped, snapped and remembered |
 | (none: the bridge itself) | `call_controls_cursor`: `{hand}` when the pointer moves on or off something whose CSS cursor is `pointer`; on macOS the app then sets the hand itself at each look at the pointer, since an app in front that sets its own cursor (an I-beam) would otherwise keep it over the card (#166) |
 | `resize(phase, edge)` | `call_controls_resize`: `start`, `move`, `end` by the grip's corner (`nw`, `ne`, `sw`, `se`); only while `layout` says the card may be resized; absent on Wayland |
 
 App → card: `window.__sidevoiceHost.receive(patch)` (`webview.eval`), any subset of
-`{call, level, playback, place, room, size, pointerInside, outsideClicks, alwaysExpanded, muteShortcut}` (web
+`{call, level, playback, place, room, size, pointerInside, outsideClicks, alwaysExpanded, muteShortcut, transcript}` (web
 `call-controls/host.ts` `CallControlsState`) — `call` is the room's snapshot above, `playback` the voice's output
 level (`{level, threadId}`), `place` `{vertical: "upper"|"lower", horizontal: "left"|"right"}`, `room`
-`{left, right}` (whole CSS pixels, never negative: how far the card's resting box, shadow margin included, is from the
-work area's left and right edges; the page slides the avatar's voice text inward by what it lacks there, and wraps it to
+`{left, right, below, above}` (whole CSS pixels, never negative: how far the card's resting box, shadow margin included, is from the
+work area's left, right, bottom and top edges; captions and the person's pill open below the card while `below` holds them, else above; the page slides the avatar's voice text inward by what it lacks there, and wraps it to
 the width the sides allow; sent when the card is placed and whenever the numbers change (not mid-drag: the room it had when the drag began holds until the drop, so the page never lays the window out again under the pointer), so after a drag, a change of
 size or format, or a move to another display; measured from where the card rests, not from where its window is now,
 so the window moving in at an edge (`fit`) and the text sliding never both correct the same overhang; absent on
 Wayland, where the app does not know the position: the text stays centred), `size` the picture's
 resized window or `null`, `alwaysExpanded` "Always show the call controls", `muteShortcut` the global shortcut as the
-person reads it (⌃⌥M, Ctrl+Alt+M). `capabilities/call-controls.json` grants the five commands
-to that window only, and each re-checks the caller's label and origin.
+person reads it (⌃⌥M, Ctrl+Alt+M), `transcript` `{open}` where the app offers the transcript's window (absent: the
+ring has no transcript button). The transcript's window hears the same whole state on `subscribe` and again on every
+change of the call. `capabilities/call-controls.json` grants the card's commands
+to that window only, `capabilities/transcript.json` only `call_controls_ready` and `call_controls_run` to the
+transcript's, and each re-checks the caller's label and origin.
 
 CI's macOS job (probe build, `SIDEVOICE_DEBUG_PAGE=card-probe.html`) walks a call through the card's states with an
 editor full screen in its own Space (`test/fixtures/fullscreen-editor.swift`), acting as the person with the system's

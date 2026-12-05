@@ -58,7 +58,7 @@ fn set(_: &AppHandle, _: &str, _: Option<&str>, _: Option<bool>) -> Result<Value
     Err(refusal("bad_request", "The developer options are not in this build."))
 }
 
-/// Puts the kept switches on the webviews that exist: the room and the card. Called as each is created, and on a change.
+/// Puts the kept switches on the webviews that exist: the room, the card and the transcript's window. Called as each is created, and on a change.
 #[cfg(sidevoice_debug_options)]
 pub(crate) fn apply(app: &AppHandle) {
     let available = diagnostics::webview_switches();
@@ -71,7 +71,9 @@ pub(crate) fn apply(app: &AppHandle) {
             options.set(switch, false);
         }
     }
-    for window in [crate::room_window(app), app.get_webview_window(crate::call_controls::LABEL)].into_iter().flatten() {
+    let card = app.get_webview_window(crate::call_controls::LABEL);
+    let transcript = app.get_webview_window(crate::call_controls::transcript::LABEL);
+    for window in [crate::room_window(app), card, transcript].into_iter().flatten() {
         if diagnostics::apply_webview_switches(&window, options).is_err() {
             tracing::warn!(
                 error.type = crate::error::DesktopError::WebviewSwitchesFailed.code(),

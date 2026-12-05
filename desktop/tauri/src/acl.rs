@@ -67,10 +67,17 @@ fn the_call_controls_card_is_granted_only_its_own_commands() {
 }
 
 #[test]
+fn the_transcript_window_is_granted_only_the_state_and_its_commands() {
+    let (_, transcript) = capabilities().into_iter().find(|(name, _)| name == "transcript.json").unwrap();
+    assert_eq!(strings(&transcript["windows"]), ["transcript"]);
+    assert_eq!(strings(&transcript["permissions"]), ["allow-call-controls-ready", "allow-call-controls-run"]);
+}
+
+#[test]
 fn only_the_current_room_window_on_the_apps_own_origin_is_the_page() {
     assert_eq!(is_room_page(Some("room-2"), "room-2", Some(APP_ORIGIN)), Ok(()));
     // A room window that was replaced, the card, a window made by a page, and no room at all.
-    for label in ["room-1", "call-controls", "main", ""] {
+    for label in ["room-1", "call-controls", "transcript", "main", ""] {
         assert_eq!(is_room_page(Some("room-2"), label, Some(APP_ORIGIN)), Err("not the room window".into()), "{label}");
     }
     assert_eq!(is_room_page(None, "room-2", Some(APP_ORIGIN)), Err("not the room window".into()));
