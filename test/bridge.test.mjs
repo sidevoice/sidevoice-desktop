@@ -1730,7 +1730,7 @@ test("host.screen says whether the screen is locked, through screen_locked, and 
 
 test("host.mediaDuck gets, sets, levels, asks and opens settings through the media_duck command, strings only", async () => {
   const install = loadFactory();
-  const status = { mode: "lower", level: "quarter", lower: "per-app", pause: "media-controls" };
+  const status = { mode: "lower", level: "reduce80", lower: "per-app", pause: "media-controls" };
   const { win, calls } = settingsWindow({
     media_duck: ({ action, mode, level }) => (action === "set" ? { ...status, mode } : action === "level" ? { ...status, level } : status),
   });
