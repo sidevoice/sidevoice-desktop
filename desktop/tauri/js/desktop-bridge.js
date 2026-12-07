@@ -352,7 +352,7 @@
    *  access?, capture?}` (`capture` may be `restart`: allowed, and only a restart applies it). */
   function mediaDuck() {
     const invalid = () => ({ key: "bad_request", message: "set(mode) takes 'lower', 'pause' or 'off'." });
-    const unleveled = () => ({ key: "bad_request", message: "setLevel(level) takes 'half', 'quarter' or 'mute'." });
+    const unleveled = () => ({ key: "bad_request", message: "setLevel(level) takes 'mute', 'reduce80', 'reduce50' or 'reduce25'." });
     const unnamed = () => ({ key: "bad_request", message: "takes the permission: 'capture' or 'automation'." });
     const named = (action, permission) => (typeof permission === "string" ? call("media_duck", { action, permission }) : Promise.reject(unnamed()));
     return Object.freeze({
@@ -366,7 +366,7 @@
        *  sees it); refused with `media_duck.restart-in-call` while a call is joined, `media_duck.restart-not-needed` otherwise. */
       restart: () => call("media_duck", { action: "restart" }),
       set: (mode) => (typeof mode === "string" ? call("media_duck", { action: "set", mode }) : Promise.reject(invalid())),
-      /** How far Lower takes other apps: `half`, `quarter` (the default) or `mute`; applied at once while lowered. */
+      /** How far Lower takes other apps: `mute`, `reduce80` (the default), `reduce50` or `reduce25`, the percentage the volume is reduced by; applied at once while lowered. */
       setLevel: (level) => (typeof level === "string" ? call("media_duck", { action: "level", level }) : Promise.reject(unleveled())),
     });
   }

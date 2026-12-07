@@ -14,27 +14,30 @@ pub enum Mode {
     Off,
 }
 
-/// How far a lowered player goes, as the person chose (Settings > Call, shown for Lower only; operator, 2026-11-05): a
-/// share of the volume it had.
+/// How far a lowered player goes, as the person chose (Settings > Call, shown for Lower only; operator, 2026-12-07,
+/// Windows-style "Reduce the volume"): the percentage it is reduced by.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Level {
-    /// "A little": half of it.
-    Half,
-    /// "A lot": a quarter of it.
-    #[default]
-    Quarter,
-    /// "Mute": silent.
+    /// Muted: silent.
     Mute,
+    /// Reduced by 80 %: a fifth of the volume it had is left.
+    #[default]
+    Reduce80,
+    /// Reduced by 50 %: half is left.
+    Reduce50,
+    /// Reduced by 25 %: three quarters are left.
+    Reduce25,
 }
 
 impl Level {
     /// The share of its volume a lowered player is left with.
     pub fn share(self) -> f32 {
         match self {
-            Level::Half => 0.5,
-            Level::Quarter => 0.25,
             Level::Mute => 0.0,
+            Level::Reduce80 => 0.2,
+            Level::Reduce50 => 0.5,
+            Level::Reduce25 => 0.75,
         }
     }
 }
@@ -665,7 +668,7 @@ mod tests {
             World::new(vec![player("a", State::Playing, Some(0.8), true), player("b", State::Paused, Some(0.5), true)]);
         let mut ducker = Ducker::default();
         world.run(&mut ducker, Some(Mode::Lower));
-        assert!((world.get("a").volume.unwrap() - 0.2).abs() < 1e-6);
+        assert!((world.get("a").volume.unwrap() - 0.16).abs() < 1e-6);
         assert_eq!(world.get("b").volume, Some(0.5), "what is not playing is not touched");
         world.run(&mut ducker, None);
         assert_eq!(world.get("a").volume, Some(0.8));
@@ -777,7 +780,7 @@ mod tests {
         let mut ducker = Ducker::default();
         world.run(&mut ducker, Some(Mode::Lower));
         // The stream ends, and the app's next one starts at the volume the system remembers.
-        let mut next = player("a2", State::Playing, Some(0.2), false);
+        let mut next = player("a2", State::Playing, Some(0.16), false);
         next.app = "app-a".into();
         *world.players.borrow_mut() = vec![];
         world.run(&mut ducker, None);
@@ -931,7 +934,7 @@ mod tests {
     fn the_permissions_are_said_only_where_there_are_some() {
         let status = Status {
             mode: Mode::Lower,
-            level: Level::Quarter,
+            level: Level::Reduce80,
             lower: Lowering::PerApp,
             pause: Pausing::None,
             access: None,
@@ -939,7 +942,7 @@ mod tests {
         };
         assert_eq!(
             serde_json::to_value(status).unwrap(),
-            serde_json::json!({"mode": "lower", "level": "quarter", "lower": "per-app", "pause": "none"})
+            serde_json::json!({"mode": "lower", "level": "reduce80", "lower": "per-app", "pause": "none"})
         );
         let status = Status { access: Some(Access::Granted), capture: Some(Access::Undetermined), ..status };
         assert_eq!(serde_json::to_value(status).unwrap()["capture"], "undetermined");
@@ -953,14 +956,18 @@ mod tests {
         assert_eq!(serde_json::to_string(&Mode::Pause).unwrap(), r#""pause""#);
         assert_eq!(serde_json::from_str::<Mode>(r#""off""#).unwrap(), Mode::Off);
         assert!(serde_json::from_str::<Mode>(r#""mute""#).is_err());
-        assert_eq!(serde_json::to_string(&Level::Half).unwrap(), r#""half""#);
+        assert_eq!(serde_json::to_string(&Level::Reduce50).unwrap(), r#""reduce50""#);
+        assert_eq!(serde_json::from_str::<Level>(r#""reduce25""#).unwrap(), Level::Reduce25);
         assert_eq!(serde_json::from_str::<Level>(r#""mute""#).unwrap(), Level::Mute);
-        assert_eq!(Level::default(), Level::Quarter);
+        assert!(serde_json::from_str::<Level>(r#""quarter""#).is_err());
+        assert_eq!(Level::default(), Level::Reduce80);
     }
 
     #[test]
     fn lowers_to_the_level_chosen() {
-        for (level, left) in [(Level::Half, 0.4), (Level::Quarter, 0.2), (Level::Mute, 0.0)] {
+        for (level, left) in
+            [(Level::Reduce50, 0.4), (Level::Reduce80, 0.16), (Level::Reduce25, 0.6), (Level::Mute, 0.0)]
+        {
             let world = World::new(vec![player("a", State::Playing, Some(0.8), false)]);
             let mut ducker = Ducker::default();
             ducker.level(level, |k, a| world.see(k, a), |step| world.act(step));
@@ -982,11 +989,14 @@ mod tests {
         let mut ducker = Ducker::default();
         world.run(&mut ducker, Some(Mode::Lower));
         world.players.borrow_mut()[1].volume = Some(0.6); // the person moved b by hand
-        ducker.level(Level::Mute, |k, a| world.see(k, a), |step| world.act(step));
-        assert_eq!(world.get("a").volume, Some(0.0));
+        ducker.level(Level::Reduce25, |k, a| world.see(k, a), |step| world.act(step));
+        assert!((world.get("a").volume.unwrap() - 0.6).abs() < 1e-6);
         assert_eq!(world.get("b").volume, Some(0.6), "what the person changed is theirs");
-        ducker.level(Level::Half, |k, a| world.see(k, a), |step| world.act(step));
-        assert!((world.get("a").volume.unwrap() - 0.4).abs() < 1e-6, "from the volume it had, not from silence");
+        ducker.level(Level::Reduce50, |k, a| world.see(k, a), |step| world.act(step));
+        assert!(
+            (world.get("a").volume.unwrap() - 0.4).abs() < 1e-6,
+            "from the volume it had, not from the lowered one"
+        );
         world.run(&mut ducker, None);
         assert_eq!(world.get("a").volume, Some(0.8));
         assert_eq!(world.get("b").volume, Some(0.6));
@@ -999,10 +1009,10 @@ mod tests {
         let mut ducker = Ducker::default();
         world.run(&mut ducker, Some(Mode::Pause));
         world.steps.borrow_mut().clear();
-        ducker.level(Level::Mute, |k, a| world.see(k, a), |step| world.act(step));
+        ducker.level(Level::Reduce25, |k, a| world.see(k, a), |step| world.act(step));
         assert!(world.steps.borrow().is_empty());
         world.run(&mut ducker, None);
         world.run(&mut ducker, Some(Mode::Lower));
-        assert_eq!(world.get("a").volume, Some(0.0));
+        assert!((world.get("a").volume.unwrap() - 0.6).abs() < 1e-6);
     }
 }

@@ -184,7 +184,7 @@ fn ask(permission: Permission) {
 }
 
 /// `host.mediaDuck`'s one command: `action` `get`; `set` with `mode` (`lower`, `pause` or `off`); `level` with `level`
-/// (`half`, `quarter` or `mute`: how far Lower goes, applied at once while lowered); `allow` with
+/// (`mute`, `reduce80`, `reduce50` or `reduce25`: how far Lower goes, applied at once while lowered); `allow` with
 /// `permission` (`capture` or `automation`), the person's own request to let the app do that, which is when the system may
 /// ask; `settings` with `permission`, the system's page where the person turns it back on; or `restart`, which quits and
 /// reopens the app once System Audio Recording is allowed but only a new process sees it (`capture` is `restart`).
@@ -216,7 +216,7 @@ pub async fn media_duck(
         }
         "level" => {
             let level: Level = serde_json::from_value(json!(level))
-                .map_err(|_| refuse("bad_request", "level is half, quarter or mute".into()))?;
+                .map_err(|_| refuse("bad_request", "level is mute, reduce80, reduce50 or reduce25".into()))?;
             let kept =
                 crate::change_settings(&app, |s| s.media_duck_level = level).map_err(|e| refuse("internal", e))?;
             if let Some(duck) = app.try_state::<MediaDuck>() {

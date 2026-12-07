@@ -5,8 +5,9 @@ muted) **or the agent is speaking in it** (the microphone muted or not), other a
 paused; when neither holds any more, the app gives back **only what it took**. The choice is `host.mediaDuck`
 (docs/BRIDGE.md), kept in `settings.json` as `mediaDuck`: `lower`, `pause` or `off`.
 
-How far Lower goes is the person's too (operator, 2026-11-05): `host.mediaDuck.setLevel(level)`, kept as `mediaDuckLevel`:
-`half` ("A little", 50 % of the app's volume), `quarter` ("A lot", 25 %, the default) or `mute` (0 %). Core `Level`;
+How far Lower goes is the person's too (operator, 2026-11-05; Windows-style "Reduce the volume", 2026-12-07):
+`host.mediaDuck.setLevel(level)`, kept as `mediaDuckLevel`: `mute` (0 %), `reduce80` (reduced by 80 %, 20 % of the app's volume is left,
+the default), `reduce50` (50 % is left) or `reduce25` (75 % is left). Core `Level`;
 the same share on every OS (Windows and Linux: the app's volume times it; macOS: the tap's gain, or Music's and Spotify's
 `sound volume`). A new level while lowered moves what the app lowered at once, from the volume it had (core
 `Ducker::level`); a player the person changed meanwhile is left alone. Giving back is the same at 0 %: the app checks that
@@ -156,7 +157,7 @@ per-language `InfoPlist.strings`, as the mobile app has, are a follow-up (with t
 
 `{mode, level, lower, pause, access?, capture?}`:
 
-- `level`: how far Lower goes, `half`, `quarter` or `mute` (as kept);
+- `level`: how far Lower goes, `mute`, `reduce80`, `reduce50` or `reduce25` (as kept);
 - `lower`: `per-app` (any app, one by one), `some-apps` (only named apps: macOS without taps) or `none`;
 - `pause`: `media-controls`, `some-apps` or `none`;
 - `access`: macOS Automation of Music and Spotify, each app allowed on its own: `undetermined` while an open one has not
