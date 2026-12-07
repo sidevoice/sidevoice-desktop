@@ -965,7 +965,9 @@ mod tests {
 
     #[test]
     fn lowers_to_the_level_chosen() {
-        for (level, left) in [(Level::Reduce50, 0.4), (Level::Reduce80, 0.16), (Level::Reduce25, 0.6), (Level::Mute, 0.0)] {
+        for (level, left) in
+            [(Level::Reduce50, 0.4), (Level::Reduce80, 0.16), (Level::Reduce25, 0.6), (Level::Mute, 0.0)]
+        {
             let world = World::new(vec![player("a", State::Playing, Some(0.8), false)]);
             let mut ducker = Ducker::default();
             ducker.level(level, |k, a| world.see(k, a), |step| world.act(step));
@@ -991,7 +993,10 @@ mod tests {
         assert!((world.get("a").volume.unwrap() - 0.6).abs() < 1e-6);
         assert_eq!(world.get("b").volume, Some(0.6), "what the person changed is theirs");
         ducker.level(Level::Reduce50, |k, a| world.see(k, a), |step| world.act(step));
-        assert!((world.get("a").volume.unwrap() - 0.4).abs() < 1e-6, "from the volume it had, not from the lowered one");
+        assert!(
+            (world.get("a").volume.unwrap() - 0.4).abs() < 1e-6,
+            "from the volume it had, not from the lowered one"
+        );
         world.run(&mut ducker, None);
         assert_eq!(world.get("a").volume, Some(0.8));
         assert_eq!(world.get("b").volume, Some(0.6));
