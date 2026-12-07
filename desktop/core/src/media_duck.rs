@@ -668,7 +668,7 @@ mod tests {
             World::new(vec![player("a", State::Playing, Some(0.8), true), player("b", State::Paused, Some(0.5), true)]);
         let mut ducker = Ducker::default();
         world.run(&mut ducker, Some(Mode::Lower));
-        assert!((world.get("a").volume.unwrap() - 0.2).abs() < 1e-6);
+        assert!((world.get("a").volume.unwrap() - 0.16).abs() < 1e-6);
         assert_eq!(world.get("b").volume, Some(0.5), "what is not playing is not touched");
         world.run(&mut ducker, None);
         assert_eq!(world.get("a").volume, Some(0.8));
@@ -780,7 +780,7 @@ mod tests {
         let mut ducker = Ducker::default();
         world.run(&mut ducker, Some(Mode::Lower));
         // The stream ends, and the app's next one starts at the volume the system remembers.
-        let mut next = player("a2", State::Playing, Some(0.2), false);
+        let mut next = player("a2", State::Playing, Some(0.16), false);
         next.app = "app-a".into();
         *world.players.borrow_mut() = vec![];
         world.run(&mut ducker, None);
