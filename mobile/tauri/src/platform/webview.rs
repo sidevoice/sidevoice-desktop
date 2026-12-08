@@ -24,6 +24,12 @@ trait Os {
     /// such thing to describe. Runs on the main thread.
     fn layout(webview: &PlatformWebview) -> Option<String>;
 
+    /// Lets the system's back reach the page's history: the web interface keeps each level of Settings as a history entry, so
+    /// a back goes up a level there and, from the list, closes Settings. iOS: the edge swipe from the left, which a `WKWebView`
+    /// leaves off unless asked (neither wry nor Tauri has an option for it). Android: nothing to ask, the activity sends the
+    /// system's back to the web view's history by itself. Runs on the main thread (`WebviewWindow::with_webview`).
+    fn allow_back_gesture(webview: &PlatformWebview);
+
     /// Hears when the system ends the web view's own process while the app lives on (iOS: memory pressure, a crash): the
     /// page is blank, so `on_lost` (the app's `web_view_lost`) loads it again, and a call the person was in is joined again by the
     /// page that loads (`call::RoomCall::page_changed`; sidevoice-desktop#541). Where the system says nothing of it, the
@@ -37,6 +43,11 @@ trait Os {
 /// Makes the web view fill the screen, under the status bar and the home indicator.
 pub fn fill_screen(webview: &PlatformWebview) {
     Native::fill_screen(webview);
+}
+
+/// Lets the system's back (the edge swipe, on iOS) go back in the page's history.
+pub fn allow_back_gesture(webview: &PlatformWebview) {
+    Native::allow_back_gesture(webview);
 }
 
 /// The builder, told to log the system ending the web view's process.

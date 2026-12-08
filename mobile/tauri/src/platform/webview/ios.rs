@@ -4,10 +4,15 @@
 //! colour. Its scroll view cannot be pinch-zoomed: an app is not a document, and a zoomed-out page left the screen black
 //! around it. Its scroll view adds no safe-area inset of its own (the page owns the safe areas), or WebKit lays the page out
 //! 96 points short of the screen and the strip below it shows black. The window is only there once the view is on screen, so
-//! this runs again after the page loads.
+//! this runs again after the page loads. The edge swipe from the left goes back in the page's history
+//! (`allow_back_gesture`).
 use super::Os;
 use block2::RcBlock;
-use objc2::{msg_send, rc::Retained, runtime::AnyObject};
+use objc2::{
+    msg_send,
+    rc::Retained,
+    runtime::{AnyObject, Bool},
+};
 use objc2_foundation::NSString;
 use objc2_ui_kit::{
     UIColor, UIScrollView, UIScrollViewContentInsetAdjustmentBehavior, UIView, UIViewController,
@@ -106,6 +111,21 @@ impl Os for Native {
                 window.setBackgroundColor(Some(&ground));
             }
         }
+    }
+
+    fn allow_back_gesture(webview: &PlatformWebview) {
+        let Some((web_view, _)) = views(webview) else {
+            return;
+        };
+        // The page keeps each level of Settings as a history entry, so the edge swipe from the left, which WebKit turns
+        // into a back through the web view's history, goes up a level there and closes Settings from its list. With no
+        // entry behind the room the swipe does nothing. `allowsBackForwardNavigationGestures` is off by default, and
+        // neither wry nor Tauri has an option for it. It is a property of the web view, which a reload or a lost content
+        // process keeps, so once is enough.
+        // SAFETY: `setAllowsBackForwardNavigationGestures:` is `WKWebView`'s and takes a `BOOL`; `web_view` is the window's
+        // `WKWebView`, used on the main thread (`with_webview`).
+        let _: () =
+            unsafe { msg_send![web_view, setAllowsBackForwardNavigationGestures: Bool::YES] };
     }
 
     fn layout(webview: &PlatformWebview) -> Option<String> {

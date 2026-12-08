@@ -15,6 +15,14 @@ of host is a crate, never a condition (AGENTS.md → "Host kind is a crate bound
   would grant them all if the app set none. The app owns the microphone and the speaker, as the desktop app does; the one
   camera is the app's scanner of the pairing code ("Scanning the pairing code" below), native, never the webview's.
 - **Only the app's own pages.** A navigation anywhere else goes nowhere (`navigation_allowed`).
+- **The system's back goes through the page's history.** The page keeps each level of Settings (the list, a section, a machine) as an
+  entry in its history, so a back goes up a level there and, from the list, closes Settings; with no Settings open there is nothing
+  behind the room, and the system's back leaves the app (Android) or does nothing (iOS). Android needs nothing from the app: wry's
+  `WryActivity`, which `MainActivity` extends, sends the system's back (the button, the gesture) to the web view's history while it
+  can go back. iOS asks for it: a `WKWebView` has `allowsBackForwardNavigationGestures` off, and neither wry nor Tauri has an option
+  for it, so the app sets it once when the window is made (`platform::webview::allow_back_gesture`), which turns on the edge swipe
+  from the left, and the swipe from the right (forward) with it. Where the system already animated the swipe, the page does not
+  slide Settings' levels again (`PopStateEvent.hasUAVisualTransition`, sidevoice-web).
 - **The origin** the page presents is Tauri's own: `http://tauri.localhost` on Android, `tauri://localhost` on iOS
   (`sidevoice-shared-tauri`'s `platform/origin.rs`, the one the desktop app reads too). The node accepts both without configuration (docs/TARGETS.md). On Android the page
   is on http, so reaching a node's plain-http address on the local network is not mixed content.
@@ -153,7 +161,9 @@ through `run` (the call's service hangs up through it).
 
 ### Not verified
 
-What only a device shows, for the M-FG gate (plan §F.2): a call's first Join on each phone (remote STT/TTS and Silero, a
+What only a device shows, for the M-FG gate (plan §F.2): the system's back in Settings (the iOS edge swipe from the left, Android's back
+button and gesture) going up a level from a page, closing Settings from its list and leaving the room as it was, with no second slide
+after the iOS swipe's own animation; a call's first Join on each phone (remote STT/TTS and Silero, a
 turn and a reply); the audio session's route (loudspeaker, a wired or Bluetooth headset) and what other apps' audio does
 when a call starts and ends (the session is activated and deactivated with it); the call's service starting and
 stopping with the call, and its Hang up; the media controls (a headset's play/pause with and without headphones,
