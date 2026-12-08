@@ -772,6 +772,8 @@ fn run_app() {
                 // The page owns the safe areas: the web view fills the screen, on the system's background (`platform::webview`).
                 .with_webview(|webview| {
                     platform::webview::fill_screen(&webview);
+                    // The system's back (iOS: the edge swipe) goes back in the page's history, where Settings keeps its levels.
+                    platform::webview::allow_back_gesture(&webview);
                     platform::webview::log_layout("at start", &webview);
                 })?;
             Ok(())
