@@ -66,7 +66,8 @@ const fanout = setterSource.match(/\.micEnabled=[\w$]+,([\w$]+)\(\)/)[1];
 const fanoutSource = controller.match(new RegExp(`function ${literal(fanout)}\\(\\)\\{for\\(const ([\\w$]+) of ([\\w$]+)\\.values\\(\\)\\)[^{}]+\\}`));
 assert.ok(fanoutSource, "the page mutes each active voice call");
 const setterCalls = [...setterSource.matchAll(/(?:\{|,|&&)([\w$]+)\(\)/g)].map(match => match[1]).filter(name => name !== fanout);
-const title = region.match(/([\w$]+)\(([\w$]+)\(\)\)\|\|"Llamada"/);
+// The tile names the conversation, or else the catalogue's "stage.label" through the page's translator (never a literal).
+const title = region.match(/([\w$]+)\(([\w$]+)\(\)\)\|\|([\w$]+)\(\)\("stage\.label"\)/);
 assert.ok(title, "the pinned page names the lock screen's tile");
 
 /** A page in an app (`owned`: the app says it owns the system's media, as macOS does) at `origin`. */
@@ -107,7 +108,7 @@ function page(owned, origin) {
     [live[2]]: call,
     [live[3]]: { micEnabled: true },
     [fanoutSource[2]]: new Map([[call.id, { call }]]),
-    [title[1]]: () => "Call", [title[2]]: () => "thread",
+    [title[1]]: () => "Call", [title[2]]: () => "thread", [title[3]]: () => () => "Call",
     ...Object.fromEntries(setterCalls.map(name => [name, () => {}])),
   });
   // The page's host: its Media Session where the app does not own the media, none where it does.

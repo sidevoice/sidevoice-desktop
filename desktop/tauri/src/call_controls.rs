@@ -9,7 +9,10 @@
 //! - Linux Wayland: the compositor decides position and stacking, and the app cannot see the pointer: the card is an
 //!   ordinary small window there, moved by the compositor and hovered by its own pointer events.
 //!
-//! When it shows, where it sits and how it moves are `sidevoice_desktop_core::call_controls`.
+//! When it shows, where it sits and how it moves are `sidevoice_desktop_core::call_controls`. The transcript's own window,
+//! which the card's ring opens, is [`transcript`]: its state is the card's.
+
+pub mod transcript;
 
 use crate::platform::card_window::{CardSpec, CardWindow, NativeCardWindow};
 use crate::platform::desktop_geometry;
@@ -93,6 +96,8 @@ struct Inner {
     /// The latest show or hide decided ([`apply_visible`]), and the latest move ([`move_when_latest`]).
     visibility: logic::Latest,
     moves: logic::Latest,
+    /// The transcript's own window ([`transcript`]).
+    transcript: transcript::State,
 }
 
 /// The room's stage as its page last told it: whether the page shows it (not on Settings or another screen without it),
@@ -143,6 +148,7 @@ pub fn close(app: &AppHandle) {
     });
     // Native cleanup may run on the main thread immediately: never drop under the card lock.
     drop(subscription);
+    transcript::close(app);
     if let Err(e) = NativeCardWindow::close(app, LABEL) {
         debug(&format!("call-controls not closed: {e}"));
     }
@@ -165,7 +171,18 @@ pub fn create(app: &AppHandle) -> tauri::Result<()> {
     if let Some(probe) = crate::probe::card_script() {
         script.push_str(probe);
     }
+    // The transcript's window hears the card's seam (no resize: it has the system's frame). Without it the card works on.
+    let transcript_script = bridge::call_controls_script(
+        crate::scripts::CALL_CONTROLS_BRIDGE,
+        crate::scripts::NO_CONTEXT_MENU,
+        APP_ORIGIN,
+        false,
+    );
     NativeCardWindow::create(app, CardSpec { label: LABEL, page: PAGE, size: FIRST_SIZE, script })?;
+    if let Err(e) = transcript::create(app, transcript_script) {
+        debug(&format!("transcript window not created: {e}"));
+        tracing::warn!("the transcript window could not be created");
+    }
     let state_app = app.clone();
     let sink_app = app.clone();
     let subscription = pointer_events::watch(
@@ -303,10 +320,24 @@ pub fn update(app: &AppHandle) {
         app.state::<AppState>().settings.lock().unwrap().as_ref().is_some_and(|s| s.call_controls_always_shown);
     // Switched off in Settings: no card at all, not even the moment a change shows it.
     let enabled = app.state::<AppState>().settings.lock().unwrap().as_ref().is_none_or(|s| s.call_controls_enabled);
-    let (show, hide, unhidden, reason, decision) = {
+    let (show, hide, unhidden, reason, decision, transcript_change) = {
         let mut inner = card.0.lock().unwrap();
         if inner.closed {
             return;
+        }
+        // The transcript's window: closed when the call ends (closed by default at the next), else shown where the card
+        // would be by the rule; where it was left is written as it goes.
+        if !call.joined {
+            inner.transcript.open = false;
+        }
+        let transcript_wanted =
+            logic::transcript_shown(inner.transcript.open, enabled, call.joined, in_view, always_shown);
+        let transcript_change = (inner.transcript.offered && transcript_wanted != inner.transcript.shown).then(|| {
+            inner.transcript.shown = transcript_wanted;
+            (transcript_wanted, inner.transcript.visibility.advance())
+        });
+        if transcript_change.is_some_and(|(shown, _)| !shown) {
+            save(&inner);
         }
         let hidden = logic::still_hidden(inner.hidden, call.joined, inner.stage_in_view, in_view);
         let unhidden = inner.hidden && !hidden;
@@ -345,8 +376,11 @@ pub fn update(app: &AppHandle) {
         } else {
             logic::why(enabled, call.joined, inner.hidden, in_view, always_shown)
         };
-        (change.0, change.1, unhidden, reason, decision)
+        (change.0, change.1, unhidden, reason, decision, transcript_change)
     };
+    if let Some((visible, decision)) = transcript_change {
+        transcript::apply_visible(app, visible, decision);
+    }
     if show {
         place(app);
         settle_size(app);
@@ -361,7 +395,9 @@ pub fn update(app: &AppHandle) {
     if unhidden {
         crate::tray::update(app, &call);
     }
-    push(app, full_state(app, &call));
+    let state = full_state(app, &call);
+    push_to(app, transcript::LABEL, &state);
+    push(app, state);
 }
 
 /// Puts the window on the screen or takes it off, on the main thread, but only if no later show or hide was decided
@@ -516,7 +552,7 @@ pub fn playback(app: &AppHandle, level: f64, thread_id: Option<String>) {
 fn full_state(app: &AppHandle, call: &CallSnapshot) -> serde_json::Value {
     let settings =
         app.state::<AppState>().settings.lock().unwrap().clone().unwrap_or_else(settings::Settings::first_run);
-    let (level, pointer, clicks, place, size, room) = card(app)
+    let (level, pointer, clicks, place, size, room, transcript) = card(app)
         .map(|card| {
             let inner = card.0.lock().unwrap();
             (
@@ -526,9 +562,10 @@ fn full_state(app: &AppHandle, call: &CallSnapshot) -> serde_json::Value {
                 inner.told_place,
                 inner.told_size.flatten(),
                 inner.told_room,
+                inner.transcript.offered.then_some(inner.transcript.open),
             )
         })
-        .unwrap_or((0, None, 0, None, None, None));
+        .unwrap_or((0, None, 0, None, None, None, None));
     let shortcut = crate::shortcuts::shortcut_of(app, sidevoice_desktop_core::shortcuts::Action::Mute);
     let mut state = serde_json::json!({
         "call": call,
@@ -545,6 +582,10 @@ fn full_state(app: &AppHandle, call: &CallSnapshot) -> serde_json::Value {
     if let Some(room) = room {
         state["room"] = room.json();
     }
+    // Present where the app offers the transcript's window: the ring then has its button, which says whether it is open.
+    if let Some(open) = transcript {
+        state["transcript"] = serde_json::json!({ "open": open });
+    }
     state
 }
 
@@ -553,8 +594,13 @@ fn size_json(size: Size) -> serde_json::Value {
 }
 
 fn push(app: &AppHandle, patch: serde_json::Value) {
-    if let Some(w) = window(app) {
-        let _ = w.eval(bridge::call_controls_push(&patch));
+    push_to(app, LABEL, &patch);
+}
+
+/// What changed, to one of the windows that hear the card's seam: the card, or the transcript's window.
+fn push_to(app: &AppHandle, label: &str, patch: &serde_json::Value) {
+    if let Some(w) = app.get_webview_window(label) {
+        let _ = w.eval(bridge::call_controls_push(patch));
     }
 }
 
@@ -629,14 +675,23 @@ fn save(inner: &Inner) {
 }
 
 fn from_card_window(webview: &Webview) -> Result<(), String> {
-    if webview.label() != LABEL {
-        return Err("not the call controls window".into());
+    match from_seam_window(webview)? {
+        LABEL => Ok(()),
+        _ => Err("not the call controls window".into()),
     }
+}
+
+/// The card's window or the transcript's, either on the app's own page: the windows that hear the card's seam. Which.
+fn from_seam_window(webview: &Webview) -> Result<&'static str, String> {
+    let label = [LABEL, transcript::LABEL]
+        .into_iter()
+        .find(|label| webview.label() == *label)
+        .ok_or("not the call controls window")?;
     let actual = webview.url().map(|u| settings::url_origin(&u)).ok();
     if actual.as_deref() != Some(APP_ORIGIN) {
         return Err("not the app's own page".into());
     }
-    Ok(())
+    Ok(label)
 }
 
 /// `host.callControls`' one command, from the room page (not the card), each kept with the app's settings or its
@@ -730,12 +785,12 @@ pub async fn call_controls_settings(
     }
 }
 
-/// The card's page is ready: it gets the whole state.
+/// The card's page (or the transcript's) is ready: it gets the whole state.
 #[tauri::command]
 pub fn call_controls_ready(app: AppHandle, webview: Webview) -> Result<(), String> {
-    from_card_window(&webview)?;
+    let label = from_seam_window(&webview)?;
     let call = app.state::<AppState>().call.lock().unwrap().clone();
-    push(&app, full_state(&app, &call));
+    push_to(&app, label, &full_state(&app, &call));
     Ok(())
 }
 
@@ -750,12 +805,20 @@ pub fn call_controls_cursor(app: AppHandle, webview: Webview, hand: bool) -> Res
     Ok(())
 }
 
-/// One of the card's commands: "open-app", "hide" and "dismiss" are the app's, "open-settings" brings the room in front first, the
-/// rest are carried to the room page.
+/// One of the card's commands: "open-app", "hide", "dismiss" and "toggle-transcript" are the app's, "open-settings" brings the
+/// room in front first, the rest are carried to the room page. The transcript's window runs only "toggle-transcript" (its ×).
 #[tauri::command]
 pub fn call_controls_run(app: AppHandle, webview: Webview, command: serde_json::Value) -> Result<(), String> {
-    from_card_window(&webview)?;
-    match command.get("command").and_then(|c| c.as_str()) {
+    let label = from_seam_window(&webview)?;
+    let name = command.get("command").and_then(|c| c.as_str());
+    if name == Some("toggle-transcript") {
+        debug("call-controls run toggle-transcript");
+        return transcript::toggle(&app);
+    }
+    if label != LABEL {
+        return Err("not a transcript command".into());
+    }
+    match name {
         Some("open-app") => {
             crate::show_room(&app);
             return Ok(());

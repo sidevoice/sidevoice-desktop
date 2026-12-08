@@ -2,7 +2,10 @@
 // own scripts (docs/BRIDGE.md → "The call controls card").
 //
 //   app → card : window.__sidevoiceHost.receive({ call, level, playback, place, room, size, pointerInside, outsideClicks,
-//                alwaysExpanded, muteShortcut }) (any subset: what changed), evaluated by the app
+//                alwaysExpanded, muteShortcut, transcript }) (any subset: what changed), evaluated by the app
+//
+// The transcript's own window (voice/transcript.html) gets this same bridge, without `resize`, and uses only
+// `subscribe` and `run`.
 //   card → app : invoke('call_controls_run' | 'call_controls_layout' | 'call_controls_drag' | 'call_controls_resize' | 'call_controls_cursor' |
 //                'call_controls_ready')
 //
