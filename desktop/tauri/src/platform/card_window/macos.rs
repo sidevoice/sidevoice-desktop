@@ -16,6 +16,17 @@ tauri_nspanel::tauri_panel! {
     })
 }
 
+tauri_nspanel::tauri_panel! {
+    panel!(TranscriptPanel {
+        config: {
+            // Scrolled and clicked, never key: the keyboard stays with the person's app (it has no text box).
+            can_become_key_window: false,
+            can_become_main_window: false,
+            is_floating_panel: true
+        }
+    })
+}
+
 impl CardWindow for NativeCardWindow {
     fn configure(builder: tauri::Builder<tauri::Wry>) -> tauri::Builder<tauri::Wry> {
         builder.plugin(tauri_nspanel::init())
@@ -54,6 +65,25 @@ impl CardWindow for NativeCardWindow {
                 panel.hide();
             }
         }
+    }
+    fn adopt_overlay(app: &AppHandle, label: &str) -> tauri::Result<()> {
+        use tauri_nspanel::objc2::msg_send;
+        use tauri_nspanel::{CollectionBehavior, Panel, WebviewWindowExt};
+        // A plain NSWindow activates the app when it is ordered front or clicked, and an active app brings the room's
+        // window in front too. As a non-activating panel (its frame kept: title bar, ×, resizable edges) it does neither.
+        let Some(w) = app.get_webview_window(label) else { return Ok(()) };
+        let panel = w.to_panel::<TranscriptPanel>()?;
+        // NSWindowStyleMaskNonactivatingPanel, added to the frame's own bits.
+        const NONACTIVATING: usize = 1 << 7;
+        let mask: usize = unsafe { msg_send![panel.as_panel(), styleMask] };
+        let _: () = unsafe { msg_send![panel.as_panel(), setStyleMask: mask | NONACTIVATING] };
+        panel.set_hides_on_deactivate(false);
+        panel.set_collection_behavior(
+            CollectionBehavior::new().can_join_all_spaces().full_screen_auxiliary().ignores_cycle().value(),
+        );
+        prevent_activation(app, label);
+        debug(&format!("transcript panel {}", describe(panel.as_panel())));
+        Ok(())
     }
     fn app_active() -> String {
         use tauri_nspanel::objc2::{class, msg_send, runtime::AnyObject};

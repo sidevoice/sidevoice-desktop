@@ -4,14 +4,15 @@
 //! included, and `run`), and the page fills it. Unlike the card it has the system's frame: the person moves it by its
 //! title bar and resizes it by its edges, and the system's × closes it as the page's own × does. Closed by default and
 //! at the end of each call; while open it shows where the card would by the rule (core `transcript_shown`: put away
-//! while the room's stage is in view), and never takes the focus from the person's app (it is not focusable: the
-//! pointer scrolls and clicks it). Where it was left and its size are remembered with the card's placements
+//! while the room's stage is in view), and never takes the focus from the person's app nor brings the app in front (it
+//! is not focusable, and on macOS a non-activating panel as the card is: the pointer scrolls and clicks it). Where it was left and its size are remembered with the card's placements
 //! (`call-controls.json`, core `TranscriptFrame`), written by the card's state, the one owner of that file.
 //!
 //! Its state lives in the card's ([`super::Card`]): what is open and shown, and the latest show or hide decided, are
 //! decided in [`super::update`] with the card's, under the same lock and with the same ordering ([`logic::Latest`]).
 
 use super::{card, logic, save};
+use crate::platform::card_window::{CardWindow, NativeCardWindow};
 use crate::platform::desktop_geometry;
 use crate::{debug, AppState};
 use sidevoice_desktop_core::call_controls::{Point, Size, TranscriptFrame, TRANSCRIPT_MIN, TRANSCRIPT_SIZE};
@@ -66,6 +67,8 @@ pub(super) fn create(app: &AppHandle, script: String) -> tauri::Result<()> {
             PermissionResponse::Deny
         })
         .build()?;
+    // Never activating the app as it shows or is used (macOS: a non-activating panel, as the card).
+    NativeCardWindow::adopt_overlay(app, LABEL)?;
     if let Some(card) = card(app) {
         card.0.lock().unwrap().transcript.offered = true;
     }
@@ -115,10 +118,9 @@ pub(super) fn apply_visible(app: &AppHandle, visible: bool, decision: u64) {
         }
         if visible {
             place(&a, &w);
-            let _ = w.show();
-        } else {
-            let _ = w.hide();
         }
+        // Shown without asking for activation (macOS: ordered front as a panel, never made key).
+        NativeCardWindow::set_visible(&a, LABEL, visible);
         debug(&format!("transcript {}", if visible { "shown" } else { "hidden" }));
         tracing::info!(visible, "the transcript window changed");
     });
