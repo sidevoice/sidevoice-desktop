@@ -56,6 +56,8 @@ pub(super) fn create(app: &AppHandle, script: String) -> tauri::Result<()> {
         .focusable(false)
         .focused(false)
         .visible(false)
+        // The panel never becomes key, so the first click must reach the page while another app is active, as the card's does.
+        .accept_first_mouse(true)
         .initialization_script(script)
         // It shows the call's words as they come, behind other windows too: never suspended or throttled.
         .background_throttling(BackgroundThrottlingPolicy::Disabled)
