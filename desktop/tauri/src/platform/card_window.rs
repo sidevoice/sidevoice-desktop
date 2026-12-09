@@ -44,6 +44,12 @@ pub trait CardWindow {
             let _ = if visible { w.show() } else { w.hide() };
         }
     }
+    /// Make an overlay window built elsewhere with the system's frame (the transcript's) never activate the app either:
+    /// shown with [`CardWindow::set_visible`], moved, resized and clicked with the person's app still in front. Called
+    /// once, on the main thread, right after it is built, hidden. Default: nothing (the builder's `focusable(false)`).
+    fn adopt_overlay(_app: &AppHandle, _label: &str) -> tauri::Result<()> {
+        Ok(())
+    }
     /// Destroy the card and its webview during shutdown.
     fn close(app: &AppHandle, label: &str) -> tauri::Result<()> {
         if let Some(w) = app.get_webview_window(label) {
