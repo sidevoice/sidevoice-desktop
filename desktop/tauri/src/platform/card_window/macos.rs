@@ -16,16 +16,20 @@ tauri_nspanel::tauri_panel! {
     })
 }
 
-tauri_nspanel::tauri_panel! {
-    panel!(TranscriptPanel {
-        config: {
-            // Scrolled and clicked, never key: the keyboard stays with the person's app (it has no text box).
-            can_become_key_window: false,
-            can_become_main_window: false,
-            is_floating_panel: true
-        }
-    })
+/// The transcript's panel class, in a module of its own: each `tauri_panel!` brings its own imports.
+mod transcript_panel {
+    tauri_nspanel::tauri_panel! {
+        panel!(TranscriptPanel {
+            config: {
+                // Scrolled and clicked, never key: the keyboard stays with the person's app (it has no text box).
+                can_become_key_window: false,
+                can_become_main_window: false,
+                is_floating_panel: true
+            }
+        })
+    }
 }
+use transcript_panel::TranscriptPanel;
 
 impl CardWindow for NativeCardWindow {
     fn configure(builder: tauri::Builder<tauri::Wry>) -> tauri::Builder<tauri::Wry> {
