@@ -47,23 +47,18 @@ Beta. What works today:
   needed. A provider (OpenAI, ElevenLabs) with your own key is kept in the macOS keychain, so on Windows and Linux
   the call uses local models only for now.
 
-The macOS build is ad-hoc signed and not notarized yet, so macOS blocks it on first open (below).
+The macOS app and `.dmg` of a release and of the nightly are signed with the Developer ID and notarized by Apple, so
+they open like any other downloaded app.
 
 ## Get it
 
-From [**Releases**](https://github.com/sidevoice/sidevoice-desktop/releases). Until the first versioned release, use
-the [`nightly`](https://github.com/sidevoice/sidevoice-desktop/releases/tag/nightly) pre-release, built from the
-latest green `main`. Each carries the Apple-Silicon `.dmg`, the Windows installer, the Linux `.deb` and `.AppImage`, and
+From [**Releases**](https://github.com/sidevoice/sidevoice-desktop/releases), or the
+[`nightly`](https://github.com/sidevoice/sidevoice-desktop/releases/tag/nightly) pre-release, built from the latest
+green `main`. Each carries the Apple-Silicon `.dmg`, the Windows installer, the Linux `.deb` and `.AppImage`, and
 `SHA256SUMS`. A release updates itself to the next release, a nightly to the next nightly: to move from the nightly to
 releases, install a release (RELEASING.md → "Updates").
 
-**First open on macOS.** Drag Sidevoice to Applications, then clear the quarantine flag once:
-
-```sh
-xattr -dr com.apple.quarantine /Applications/Sidevoice.app
-```
-
-(or open it once, then *System Settings → Privacy & Security → Open Anyway*). Start it from Finder, Spotlight or
+**First open on macOS.** Drag Sidevoice to Applications and open it. Start it from Finder, Spotlight or
 `open /Applications/Sidevoice.app` — not by running the binary inside the bundle, or macOS gives the microphone
 permission to your terminal — and allow the microphone when asked.
 

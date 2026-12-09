@@ -2,17 +2,13 @@
 
 ## Install and first open
 
-A release's and the nightly's .dmg are signed with the Developer ID and notarized (RELEASING.md): they open like any
-downloaded app. CI builds are ad-hoc signed; for those, see `FIRST_OPEN.txt` (in this directory). Short version:
+A release's and the nightly's app and .dmg are signed with the Developer ID, notarized and stapled (RELEASING.md →
+"macOS signing and notarization"): drag Sidevoice to Applications and open it, like any downloaded app. Start it from
+Finder, Spotlight or `open /Applications/Sidevoice.app`, not by running the binary inside the bundle, or macOS gives the
+microphone permission to the terminal.
 
-```sh
-# after dragging Sidevoice.app to /Applications
-xattr -dr com.apple.quarantine /Applications/Sidevoice.app
-open /Applications/Sidevoice.app
-```
-
-Without Terminal: open it once, then System Settings → Privacy & Security → "Open Anyway".
-(Right-click → Open no longer bypasses Gatekeeper on macOS 15+; it still does on 14 and earlier.)
+A pull request's build is only ad-hoc signed, so macOS blocks it on first open; `FIRST_OPEN.txt` (in this directory)
+ships beside its .dmg and says how to open it.
 
 ## The microphone, layer by layer
 
@@ -33,8 +29,8 @@ reads the app's permission, shows macOS's prompt (`AVCaptureDevice.requestAccess
 microphone's pane after a denial.
 
 macOS asks once ("Sidevoice quiere acceder al micrófono"). The answer is stored per app
-signature: with ad-hoc signing each new build is a "new" app and may ask again; a release, signed with the Developer
-ID, keeps its answer from one version to the next.
+signature: with ad-hoc signing each new build is a "new" app and may ask again; a release or a nightly, signed with
+the Developer ID, keeps its answer from one version to the next.
 If it was denied: System Settings → Privacy & Security → Microphone, or
 `tccutil reset Microphone ai.sidevoice.desktop`.
 
@@ -87,21 +83,13 @@ toggles twice. CI simulates a call on a macOS runner and checks the app becomes 
   needs Input Monitoring, asked only when one is chosen (docs/SHORTCUTS.md).
 - Quit: tray → "Quit Sidevoice" or ⌘Q.
 
-## What signing and notarization would need
+## Signing and notarization
 
-1. An Apple Developer Program membership (99 USD/year) → a **Developer ID Application** certificate.
-2. CI secrets: the certificate as base64 `.p12` + password (`APPLE_CERTIFICATE`,
-   `APPLE_CERTIFICATE_PASSWORD`), `APPLE_SIGNING_IDENTITY`, and for notarization an App Store
-   Connect API key (`APPLE_API_KEY`, `APPLE_API_ISSUER`, `APPLE_API_KEY_PATH`) or Apple ID +
-   app-specific password + team ID. The Tauri bundler reads exactly these variables.
-3. Change `bundle.macOS.signingIdentity` from `"-"` to the identity (or leave it to the env var),
-   keep `hardenedRuntime: true` and the same entitlements.
-4. Let the bundler build the `.dmg` too (it signs and notarizes it) and staple the ticket.
-   Result: opens with a double click, no Gatekeeper dialog, and the microphone permission survives
-   updates (stable signature).
-5. Auto-update (`tauri-plugin-updater`) needs signed builds plus an update signing key: in place, RELEASING.md →
-   Updates. An update replaces the .app with one signed by the same Developer ID, so the microphone permission and
-   the keychain's trust carry over, from the nightly to a release too.
+A release and the nightly are signed with the Developer ID (hardened runtime, the entitlements above), notarized and
+stapled, the app and the .dmg alike, and CI checks that Gatekeeper accepts both (`spctl`: `source=Notarized Developer
+ID`). How, and the secrets it uses: RELEASING.md → "macOS signing and notarization". An update replaces the .app with
+one signed by the same Developer ID, so the microphone permission and the keychain's trust carry over, from the nightly
+to a release too (RELEASING.md → "Updates").
 
 ## iPhone (out of scope)
 
