@@ -316,6 +316,11 @@ published). Pull requests and every other branch are unsigned and never log into
   be the executable built and signed in the job, and requires the installer, the app and every `.exe` and `.dll` inside
   to pass `signtool verify /pa`, be signed by `Twentynine Tech` and timestamped. If anything fails, nothing is
   uploaded or published. Without `--signed` (pull requests) it checks the same contents and lists their signatures.
+- **What is built is main's.** The workflow's first job (`ref`, inline shell over the GitHub API, no checkout) resolves
+  the commit every other job checks out: with a release's tag, the commit of a `vX.Y.Z` (or `-rc.N`) tag, looked up under
+  `refs/tags` (never a branch of that name), that `main` already contains; otherwise the commit the run is for (on
+  `main`, main's). Any other release tag fails the run, and the jobs check out the resolved SHA, never the tag's name.
+  So a signed binary is always built from a commit on `main`.
 - The Azure session is fetched right before the build and logged out right after the gate: the tests and the
   real-model call that follow run without it.
 
