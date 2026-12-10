@@ -49,8 +49,11 @@ jobs:
     needs: release-please
     # The desktop app's release only (`xtask publish` refuses a tag that is not vX.Y.Z).
     if: needs.release-please.outputs.release_created == 'true'
+    # `id-token`: build.yml's `windows` job logs into Azure with an OIDC token to sign the installer, as it does for the
+    # nightly; a called workflow gets no permission its caller does not grant.
     permissions:
       contents: write
+      id-token: write
     uses: ./.github/workflows/build.yml
     with:
       release-tag: ${{ needs.release-please.outputs.tag_name }}

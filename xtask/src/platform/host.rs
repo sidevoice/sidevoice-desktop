@@ -42,6 +42,12 @@ pub fn installer_bundles() -> Option<&'static str> {
     }
 }
 
+/// Whether a release's installers built here are signed by `bundle --signed` (Windows; macOS signs in `release app`, and
+/// Linux packages carry no code signature).
+pub fn signs_installers() -> bool {
+    cfg!(windows)
+}
+
 /// Whether installers built here must run on other CPUs too, including when bundled on a laptop.
 pub fn installers_for_any_cpu() -> bool {
     cfg!(windows)

@@ -14,6 +14,9 @@ name: build
 # The macOS app and .dmg are signed with the Developer ID and notarized for a release, the nightly (a push to main), or a
 # manual run asked to (`sign`: a dry signed build, its .dmg an artifact, nothing published); otherwise they are ad-hoc
 # signed (RELEASING.md).
+# The Windows app, its installer and every binary in it are signed with Artifact Signing for a release, the nightly, or a
+# manual run from main asked to (`sign`), all through the same steps of the `windows` job; otherwise they are unsigned
+# (RELEASING.md → "Windows signing").
 # Every step is a `cargo xtask` command (xtask/src/main.rs), which runs the same on a laptop: this file sets up the
 # machine, wires the secrets into the environment and chooses which steps run.
 # The Rust build caches, sherpa-onnx's libraries and the real call's models are written only by a push to main (a
@@ -139,6 +142,12 @@ jobs:
       # feed and its update artifacts signed with the updater's key, or a dev build (pull requests, manual runs, `sign`
       # too).
       channel: ${{ inputs.release-tag && 'release' || (github.event_name == 'push' && github.ref == 'refs/heads/main') && 'nightly' || 'dev' }}
+      # The Windows app and installer signed with Artifact Signing (RELEASING.md → "Windows signing"): a release (always:
+      # called by release-please on a push to main), the nightly (a push to main), or a manual run from main that asks for
+      # it. Azure trusts this repository's OIDC token for main only, so no other run may try (a release called from
+      # anywhere else fails at the login rather than ship unsigned). In a call from release-please `github.ref` and
+      # `github.event_name` are the caller's: refs/heads/main, push.
+      windows-sign: ${{ (inputs.release-tag || (github.ref == 'refs/heads/main' && (github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.sign)))) && 'true' || 'false' }}
     steps:
       # The decisions are the outputs above; a job runs at least one step.
       - env:
@@ -429,10 +438,22 @@ jobs:
     name: Windows (installer)
     needs: changes
     runs-on: windows-latest
+    # `id-token`: a signing run logs into Azure with this job's OIDC token (no secret). A job's permissions cannot depend on
+    # the run, so every run of this job may ask for one; only a signing run does, and Azure takes it from main only.
+    # release-please.yml grants the same to the job that calls this workflow, or a release could not.
+    permissions:
+      contents: read
+      id-token: write
     env:
       # A short target directory: CMake's compiler check in whisper.cpp's nested Vulkan build runs cl.exe on a path about 220
       # characters below it, and cl.exe fails past 260 (C1083), which the checkout's own target/ already is. xtask follows it.
       CARGO_TARGET_DIR: D:\t
+      # Artifact Signing (the infrastructure repository's `signing` module): the account's endpoint, the account, its Public
+      # Trust certificate profile, and the validated organisation every signature must name. Identifiers, not secrets.
+      ARTIFACT_SIGNING_ENDPOINT: https://neu.codesigning.azure.net/
+      ARTIFACT_SIGNING_ACCOUNT: Sidevoice
+      ARTIFACT_SIGNING_PROFILE: sidevoice-public-trust
+      ARTIFACT_SIGNING_PUBLISHER: Twentynine Tech
     steps:
       - uses: actions/checkout@v4
         with:
@@ -453,13 +474,54 @@ jobs:
       # other run reads it.
       - name: Portable native local-host fixtures
         run: cargo xtask test-support
+      # Microsoft's signing client (the dlib signtool loads), pinned and checked against its digest. It runs on the .NET
+      # runtime the image has (10).
+      - name: Install the Artifact Signing client
+        if: needs.changes.outputs.windows-sign == 'true'
+        env:
+          VERSION: 1.0.151
+          SHA256: 35375a4bc4e1102da729fc3d8d9925f774c3baae6b8b7ff6398d948ca9ab0d8a
+        run: |
+          $package = Join-Path $env:RUNNER_TEMP "artifact-signing-client.nupkg"
+          Invoke-WebRequest "https://api.nuget.org/v3-flatcontainer/microsoft.artifactsigning.client/$env:VERSION/microsoft.artifactsigning.client.$env:VERSION.nupkg" -OutFile $package
+          $digest = (Get-FileHash -Algorithm SHA256 $package).Hash.ToLowerInvariant()
+          if ($digest -ne $env:SHA256) { throw "artifact signing client $env:VERSION has digest $digest, not $env:SHA256" }
+          $client = Join-Path $env:RUNNER_TEMP "artifact-signing-client"
+          Expand-Archive -Path $package -DestinationPath $client -Force
+          $dlib = Join-Path $client "bin\x64\Azure.CodeSigning.Dlib.dll"
+          if (-not (Test-Path $dlib)) { throw "$dlib is not there" }
+          "ARTIFACT_SIGNING_DLIB=$dlib" >> $env:GITHUB_ENV
+      # As the managed identity `sidevoice-release-signing` (the infrastructure repository's `signing` module), which may only
+      # sign with the account's certificate profile. Right before the build, and the token for Artifact Signing fetched at
+      # once: the session holds only the short-lived GitHub token it logged in with, while the bundler first signs some
+      # twenty minutes later, with the Azure CLI's cached token (good for about an hour).
+      - name: Log into Azure (OIDC, no secret)
+        if: needs.changes.outputs.windows-sign == 'true'
+        uses: azure/login@a641126d1b8aa4d1fa005f4f92df94a3a4c4c906 # v3.1.0
+        with:
+          client-id: aafe5322-2e13-43b3-9863-66eabb4cc309
+          tenant-id: 20fe4565-1de7-4c5d-916b-f0a9edd03ccc
+          subscription-id: 37dc461b-766d-43d1-b5ba-3deee9d47f5f
+      - name: Fetch the token for Artifact Signing
+        if: needs.changes.outputs.windows-sign == 'true'
+        run: az account get-access-token --resource https://codesigning.azure.net --output none
       - name: Build the installers
         env:
           TAURI_SIGNING_PRIVATE_KEY: ${{ (needs.changes.outputs.channel == 'release' || needs.changes.outputs.channel == 'nightly') && secrets.TAURI_SIGNING_PRIVATE_KEY || '' }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ (needs.changes.outputs.channel == 'release' || needs.changes.outputs.channel == 'nightly') && secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD || '' }}
           # Crash reports (docs/CRASH_REPORTS.md): a release or nightly build sends them; a dev build has no DSN and sends nothing.
           SIDEVOICE_SENTRY_DSN: ${{ needs.changes.outputs.channel != 'dev' && vars.SENTRY_DSN || '' }}
-        run: cargo xtask bundle --channel ${{ needs.changes.outputs.channel }}
+        run: cargo xtask bundle ${{ needs.changes.outputs.windows-sign == 'true' && '--signed' || '' }} --channel ${{ needs.changes.outputs.channel }}
+      # The gate: what the installer ships is what was built here and, in a signing run, every binary in it is signed by
+      # the publisher and timestamped, or nothing is uploaded or published. An unsigned run lists the signatures.
+      - name: Check the installer (the app inside; signed, every binary in it)
+        run: cargo xtask release check-installer ${{ needs.changes.outputs.windows-sign == 'true' && '--signed' || '' }}
+      # Nothing after this needs Azure: the tests and the real-model call run without the session.
+      - name: Log out of Azure
+        if: always() && needs.changes.outputs.windows-sign == 'true'
+        run: |
+          az logout
+          az account clear
       # sentry-cli on its own: no secret in this step's environment and no install script (the pinned platform package carries the binary).
       - name: Install sentry-cli
         if: needs.changes.outputs.channel != 'dev'
