@@ -136,9 +136,10 @@ fn signtool() -> Result<PathBuf> {
     Ok(path)
 }
 
-/// `file`'s signature as `Get-AuthenticodeSignature` reports it ([`authenticode::SIGNATURE_SCRIPT`]).
+/// `file`'s signature as `Get-AuthenticodeSignature` reports it ([`authenticode::SIGNATURE_SCRIPT`]), in PowerShell 7
+/// (`pwsh`): Windows PowerShell started from a step's pwsh inherits its module path and cannot load the cmdlet's module.
 fn signature(file: &Path) -> Result<String> {
-    Cmd::new("powershell")
+    Cmd::new("pwsh")
         .args(["-NoProfile", "-NonInteractive", "-Command", authenticode::SIGNATURE_SCRIPT])
         .env("SIGNED_FILE", file)
         .stdout()

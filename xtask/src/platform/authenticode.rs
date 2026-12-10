@@ -70,8 +70,10 @@ pub fn newest_sdk<'a>(names: impl IntoIterator<Item = &'a str>) -> Option<&'a st
 }
 
 /// A file's Authenticode signature as PowerShell's `Get-AuthenticodeSignature` reports it: its status, its signer's
-/// subject and its timestamper's (empty when there is none), one per line.
-pub const SIGNATURE_SCRIPT: &str = "$s = Get-AuthenticodeSignature -LiteralPath $env:SIGNED_FILE; \
+/// subject and its timestamper's (empty when there is none), one per line. Any error stops it with a failure: a
+/// cmdlet that cannot load must never read as an empty report.
+pub const SIGNATURE_SCRIPT: &str =
+    "$ErrorActionPreference = 'Stop'; $s = Get-AuthenticodeSignature -LiteralPath $env:SIGNED_FILE; \
      \"{0}`n{1}`n{2}\" -f $s.Status, $s.SignerCertificate.Subject, $s.TimeStamperCertificate.Subject";
 
 /// What is wrong with a signature [`SIGNATURE_SCRIPT`] reported, if anything: it must be valid, by `publisher`, and
