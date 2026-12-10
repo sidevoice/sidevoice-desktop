@@ -54,7 +54,7 @@ the package needs no change to the desktop app's tags, releases or nightly:
 | Merge the release PR | a maintainer | **This is the release.** release-please tags `vX.Y.Z` and creates a draft GitHub Release whose notes are that version's changelog; `build` builds from the tag and, once every job passed (the macOS native flows too), attaches the assets and publishes the Release. |
 
 Assets of a release: `Sidevoice_X.Y.Z_aarch64.dmg` (Apple Silicon, Developer ID signed and notarized, below),
-`Sidevoice_X.Y.Z_x64-setup.exe`, `Sidevoice_X.Y.Z_amd64.deb`, `Sidevoice_X.Y.Z_amd64.AppImage`, `SHA256SUMS`, and
+`Sidevoice_X.Y.Z_x64-setup.exe` (signed with Artifact Signing, below), `Sidevoice_X.Y.Z_amd64.deb`, `Sidevoice_X.Y.Z_amd64.AppImage`, `SHA256SUMS`, and
 what the app updates itself from (Updates, below): `latest.json`, `Sidevoice_X.Y.Z_aarch64.app.tar.gz` and the
 `.sig` of it, of the installer and of the AppImage.
 
@@ -72,7 +72,8 @@ secrets into the environment of the steps that need them, choose which steps run
 - `test` job (Linux): `cargo xtask web` (the web interface at the pin), `icons`, `lint` (rustfmt and Clippy on
   the app and on xtask), `test` (the bridge script and the Rust tests), `two-users` (CI only: it adds a user); and
   xtask's own tests, `cargo test --manifest-path xtask/Cargo.toml`.
-- `linux` and `windows` jobs: `cargo xtask bundle --channel C`, this host's installers.
+- `linux` and `windows` jobs: `cargo xtask bundle [--signed] --channel C`, this host's installers (`--signed`: Windows,
+  Windows signing, below); `windows` then `release check-installer [--signed]` and `release first-open`.
 - `macos` job (the app and .dmg; not on a pull request): `cargo xtask release app [--signed] --channel C`,
   `check-app [--signed]`, `first-open`, `package [--signed]`, `sign-package`, `checksums`, `forget-secrets`, `package-screens`.
   The only job with the Apple signing secrets.
@@ -126,7 +127,7 @@ sets from the run (`changes.channel`) and xtask hands to the app's build script 
 the page as `host.build` (docs/BRIDGE.md → "The build").
 
 - `release`: a run called with a release's tag. Has the updater (`host.updater`, its checks) on the releases' feed
-  and makes update artifacts (Updates, below). A release's macOS app is always `--signed`.
+  and makes update artifacts (Updates, below). A release's macOS app and Windows installer are always `--signed`.
 - `nightly`: a push to `main`. Built as its own version, `<the release-please manifest's version, patch + 1>-nightly.
   <GITHUB_RUN_NUMBER>` (after 0.4.2, run 17: `0.4.3-nightly.17`: above the last release, below the next, higher every
   run). Has the updater on the nightly's own feed and makes update artifacts (Updates, below); `host.build` gives that
@@ -228,7 +229,9 @@ update, whose signature then does not match: nothing is installed, the check or 
   - macOS (`release app --signed --channel release`): `dist/Sidevoice_X.Y.Z_aarch64.app.tar.gz`, the signed, notarized
     and stapled app, checked again after unpacking (signature, ticket, Gatekeeper); a nightly's (`release app --signed
     --channel nightly`) likewise;
-  - Windows and Linux (`bundle --channel release`): the NSIS installer and the AppImage themselves.
+  - Windows and Linux (`bundle --channel release`, `--signed` on Windows): the NSIS installer and the AppImage
+    themselves. On Windows the bundler signs the installer with Artifact Signing first, then the CLI signs it with the
+    updater's key: the `.sig` covers the Authenticode-signed installer that ships.
 
   Each comes with its `.sig`. `publish assets release TAG` checks all three and their signatures are among the
   artifacts, writes `latest.json` (`version` and `platforms` `darwin-aarch64`, `windows-x86_64`, `linux-x86_64`, each
@@ -285,6 +288,49 @@ cargo xtask release checksums
 ```
 
 leaves the signed, notarized and stapled `dist/Sidevoice_X.Y.Z_aarch64.dmg` and its `dist/SHA256SUMS.txt`.
+
+## Windows signing
+
+A release's and the nightly's Windows app, its installer and every binary in it are signed with **Artifact Signing**
+(Microsoft's signing service; the certificate names the validated organisation, Twentynine Tech Sociedad Limitada:
+`CN=Twentynine Tech Sociedad Limitada, O=Twentynine Tech Sociedad Limitada, L=Vigo, S=Pontevedra, C=ES`), so SmartScreen and
+Windows name a verified publisher. A manual run of `build` from `main` with `sign` on signs too (a dry run: nothing is
+published). Pull requests and every other branch are unsigned and never log into Azure.
+
+- **Which runs sign**: `changes.windows-sign` in `build.yml`. A release (called by release-please on a push to `main`),
+  the nightly (a push to `main`) and the manual run from `main` go through the very same steps of the `windows` job,
+  with the same permissions: the nightly proves on every merge what the next release will do.
+- **No secret.** The job has `id-token: write` (and `release-please.yml` grants it to the job that calls `build.yml`,
+  which a called workflow needs) and logs in with `azure/login` as the managed identity `sidevoice-release-signing`.
+  Azure trusts this repository's OIDC token for `main` only (subject
+  `repo:sidevoice@332465409/sidevoice-desktop@1399407158:ref:refs/heads/main`), and the identity may only sign with the
+  account's certificate profile. The identity, the account (`Sidevoice`, North Europe) and the profile
+  (`sidevoice-public-trust`) are declared in the infrastructure repository (`signing` module); `build.yml` names their
+  identifiers. `id-token: write` is job-wide: every step of the `windows` job could ask for an OIDC token, not only the
+  login. What keeps that safe is that only `main`'s reviewed commit runs in a job that has it (see "What is built is
+  main's"); logging out of Azure after the gate is tidying, not isolation.
+- **How.** The job installs Microsoft's signing client (NuGet `Microsoft.ArtifactSigning.Client`, version and digest
+  pinned in `build.yml`) and `cargo xtask bundle --signed` hands Tauri's bundler a `bundle.windows.signCommand`: the
+  Windows SDK's `signtool sign` with the client's dlib, a `metadata.json` naming the account and profile, SHA-256 and
+  Microsoft's RFC 3161 timestamp (the certificates last three days; the timestamp keeps the signature valid). The client
+  authenticates through the Azure CLI's session only (every other credential type, the environment's included, is
+  excluded in `metadata.json`). The bundler signs the app's executable, the NSIS plugins, the
+  uninstaller and the installer, then the updater's key signs the installer.
+- **The gate**: `cargo xtask release check-installer --signed --channel C` unpacks the installer (7-Zip), requires the
+  app's executable and the uninstaller (`uninstall.exe`) inside and, for a release or the nightly, the updater's `.sig`
+  beside it, and requires the installer and every `.exe` and `.dll` inside it (the app as it ships: the bundler signs a
+  copy for the installer and puts the unsigned build back in `target/release`) to pass `signtool verify /pa`, name
+  `Twentynine Tech Sociedad Limitada` exactly as their signer's CN or O, and be timestamped; a `.sig` must be no older
+  than the installer (made after its Authenticode signature; the gate checks its presence and age, not the updater
+  signature itself). If anything fails, nothing is uploaded or published. Without `--signed` (pull requests) it checks
+  the same contents and lists their signatures.
+- **What is built is main's.** The workflow's first job (`ref`, inline shell over the GitHub API, no checkout) resolves
+  the commit every other job checks out: with a release's tag, the commit of a `vX.Y.Z` (or `-rc.N`) tag, looked up under
+  `refs/tags` (never a branch of that name), that `main` already contains; otherwise the commit the run is for (on
+  `main`, main's). Any other release tag fails the run, and the jobs check out the resolved SHA, never the tag's name.
+  So a signed binary is always built from a commit on `main`.
+- The Azure session is fetched right before the build and logged out right after the gate: the tests and the
+  real-model call that follow run without it.
 
 ## Crash reports
 

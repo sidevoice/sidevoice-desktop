@@ -27,7 +27,11 @@
 //!   installer. With `--channel release` or `nightly`, the AppImage and the installer are also signed as updates
 //!   (their `.sig`, checked). Every Tauri build here is `tauri build --no-bundle`, then the debug files split off the
 //!   binary into target/debug-files and the binary stripped of them (platform/debug_files.rs), then `tauri bundle`: the
-//!   bundler signs the stripped binary, never the other way round.
+//!   bundler signs the stripped binary, never the other way round. `--signed` (Windows; a release's always is): the bundler
+//!   signs the app, the NSIS plugins, the uninstaller and the installer with Artifact Signing (`signtool` and Microsoft's
+//!   signing client, authenticated by the Azure CLI's session), before the updater's key signs the installer. Reads
+//!   `ARTIFACT_SIGNING_DLIB` (the client's x64 `Azure.CodeSigning.Dlib.dll`), `ARTIFACT_SIGNING_ENDPOINT`, `_ACCOUNT` and
+//!   `_PROFILE` (platform/authenticode.rs).
 //!
 //! The mobile app's native projects (mobile.rs):
 //!
@@ -61,6 +65,12 @@
 //!
 //! The Windows app, in the `windows` job after `bundle` (platform/release/windows.rs):
 //!
+//! - `release check-installer [--signed] [--channel C]`: the installer unpacked (7-Zip): the app's executable and the
+//!   uninstaller are inside; with `--channel release` or `nightly`, the updater's `.sig` is beside it. With `--signed`,
+//!   the installer and every binary inside (the app as the installer holds it) pass `signtool verify /pa`, are signed by
+//!   `ARTIFACT_SIGNING_PUBLISHER` (its subject's CN or O, exactly) and timestamped, and a `.sig` is no older than the
+//!   installer (only its presence and age: the updater signature itself is not verified here). Without, their
+//!   signatures are listed.
 //! - `release first-open` (a CI runner): the app started with no settings: the bundled interface comes up.
 //!
 //! Setting up a build (`.github/actions/setup-rust`):
@@ -153,8 +163,9 @@ use xtask::util::Channel;
 use xtask::{checks, host_graph, mobile, packaging, platform, platform_guard, publish, sentry, util};
 
 const USAGE: &str =
-    "usage: cargo xtask web | lint | platform-guard | host-graph | platform-clippy | test | voice-contract | icons | permissions | two-users | bundle [--channel C] | engine-rev
+    "usage: cargo xtask web | lint | platform-guard | host-graph | platform-clippy | test | voice-contract | icons | permissions | two-users | bundle [--signed] [--channel C] | engine-rev
   | sherpa-libs | release app [--signed] [--channel C] | release check-app [--signed] | release first-open
+  | release check-installer [--signed] [--channel C]
   | release package [--signed] | release sign-package | release checksums | release forget-secrets
   | release package-screens
   | probe probe-app | probe local-host | probe probe | probe voice-models | probe card | probe exit
@@ -208,8 +219,10 @@ fn main() -> ExitCode {
         ["packaging", "compare", before] => packaging::compare(before),
         ["packaging", "files", dir, output] => packaging::files(dir, output),
         ["two-users"] => platform::two_users::run(),
-        ["bundle"] => checks::bundle(Channel::Dev),
-        ["bundle", "--channel", c] => Channel::parse(c).and_then(checks::bundle),
+        ["bundle"] => checks::bundle(false, Channel::Dev),
+        ["bundle", "--channel", c] => Channel::parse(c).and_then(|c| checks::bundle(false, c)),
+        ["bundle", "--signed"] => checks::bundle(true, Channel::Dev),
+        ["bundle", "--signed", "--channel", c] => Channel::parse(c).and_then(|c| checks::bundle(true, c)),
         ["engine-rev"] => checks::engine_rev(),
         ["voice-contract"] => checks::voice_contract(),
         ["sherpa-libs"] => checks::sherpa_libs(),
@@ -222,6 +235,14 @@ fn main() -> ExitCode {
         ["release", "check-app"] => platform::release::check_app(false),
         ["release", "check-app", "--signed"] => platform::release::check_app(true),
         ["release", "first-open"] => platform::release::first_open(),
+        ["release", "check-installer"] => platform::release::check_installer(false, Channel::Dev),
+        ["release", "check-installer", "--channel", c] => {
+            Channel::parse(c).and_then(|c| platform::release::check_installer(false, c))
+        }
+        ["release", "check-installer", "--signed"] => platform::release::check_installer(true, Channel::Dev),
+        ["release", "check-installer", "--signed", "--channel", c] => {
+            Channel::parse(c).and_then(|c| platform::release::check_installer(true, c))
+        }
         ["release", "package"] => platform::release::package(false),
         ["release", "package", "--signed"] => platform::release::package(true),
         ["release", "sign-package"] => platform::release::sign_package(),

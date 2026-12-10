@@ -171,17 +171,24 @@ pub fn engine_xtask(args: &[&str]) -> Result<Cmd> {
         .dir(repo().join("desktop")))
 }
 
-/// `bundle [--channel release|nightly|dev]`: this host's installers, as a release ships them: the .deb and the
-/// AppImage on Linux, the NSIS installer on Windows (macOS: `release app`, `release package`), built for the channel
-/// (default `dev`). A release's or a nightly's also signs the AppImage and the installer as updates (a `.deb` cannot
-/// update itself; its `.sig` is not published); `publish assets` checks the signatures.
-pub fn bundle(channel: crate::util::Channel) -> Result<()> {
+/// `bundle [--signed] [--channel release|nightly|dev]`: this host's installers, as a release ships them: the .deb and
+/// the AppImage on Linux, the NSIS installer on Windows (macOS: `release app`, `release package`), built for the
+/// channel (default `dev`). A release's or a nightly's also signs the AppImage and the installer as updates (a `.deb`
+/// cannot update itself; its `.sig` is not published); `publish assets` checks the signatures. `--signed` (Windows):
+/// the bundler signs the app, the installer and every binary in it with Artifact Signing before the updater's key signs
+/// the installer (platform/authenticode.rs); a release's Windows installer is always signed.
+pub fn bundle(signed: bool, channel: crate::util::Channel) -> Result<()> {
     let Some(bundles) = host::installer_bundles() else {
         let os = host::name();
         return Err(format!("`cargo xtask bundle` is for Linux and Windows, not {os}: see `cargo xtask release`"));
     };
+    ensure(
+        signed || channel != crate::util::Channel::Release || !host::signs_installers(),
+        "a release's installer is signed: `bundle --signed --channel release`",
+    )?;
+    let signing = if signed { Some(crate::platform::release::installer_signing()?) } else { None };
     // Installers must run on other CPUs too, including when bundled on a laptop.
-    crate::util::TauriBuild { bundles, channel, ..Default::default() }.run(|command| {
+    crate::util::TauriBuild { bundles, channel, config: signing.as_deref(), ..Default::default() }.run(|command| {
         if host::installers_for_any_cpu() {
             command.env("GGML_NATIVE", "OFF")
         } else {

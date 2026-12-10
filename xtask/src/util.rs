@@ -43,10 +43,20 @@ pub fn work(name: &str) -> Result<PathBuf> {
 
 /// The app's one version (desktop/tauri/tauri.conf.json; release-please moves it with the others).
 pub fn version() -> Result<String> {
+    app_config_text("version")
+}
+
+/// The app's product name (desktop/tauri/tauri.conf.json): what the installers and their signatures call it.
+pub fn product_name() -> Result<String> {
+    app_config_text("productName")
+}
+
+/// The text field `field` of desktop/tauri/tauri.conf.json.
+fn app_config_text(field: &str) -> Result<String> {
     let path = repo().join("desktop/tauri/tauri.conf.json");
     let conf: serde_json::Value =
         serde_json::from_slice(&read_bytes(&path)?).map_err(|e| format!("{}: {e}", path.display()))?;
-    conf["version"].as_str().map(str::to_owned).ok_or_else(|| format!("{} names no version", path.display()))
+    conf[field].as_str().map(str::to_owned).ok_or_else(|| format!("{} names no {field}", path.display()))
 }
 
 pub fn read_bytes(path: &Path) -> Result<Vec<u8>> {

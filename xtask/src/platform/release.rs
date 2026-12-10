@@ -68,6 +68,17 @@ trait Os {
     fn package_screens() -> Result<()> {
         Err(unsupported("package-screens"))
     }
+
+    /// `bundle --signed`: the `--config` that has the bundler sign every binary it ships, and the installer.
+    fn installer_signing() -> Result<String> {
+        Err(format!("`cargo xtask bundle --signed` is not available on {}", host::name()))
+    }
+
+    /// The installer `bundle` made, opened: the app inside is the one built here; `signed`: the installer and every
+    /// binary it ships are signed by the publisher and timestamped.
+    fn check_installer(_signed: bool, _channel: Channel) -> Result<()> {
+        Err(unsupported("check-installer"))
+    }
 }
 
 #[cfg_attr(target_os = "macos", path = "release/macos.rs")]
@@ -160,4 +171,14 @@ pub fn forget_secrets() -> Result<()> {
 /// `release package-screens`.
 pub fn package_screens() -> Result<()> {
     Native::package_screens()
+}
+
+/// The `--config` of `bundle --signed`.
+pub fn installer_signing() -> Result<String> {
+    Native::installer_signing()
+}
+
+/// `release check-installer [--signed] [--channel C]`.
+pub fn check_installer(signed: bool, channel: Channel) -> Result<()> {
+    Native::check_installer(signed, channel)
 }
