@@ -33,7 +33,7 @@ on:
   workflow_dispatch:
     inputs:
       sign:
-        description: Sign the macOS app and .dmg with the Developer ID and notarize them (a dry signed build; nothing is published)
+        description: Sign the macOS app and .dmg (Developer ID, notarized) and, from main, the Windows app and installer (Artifact Signing); a dry signed build, nothing is published
         type: boolean
         default: false
   workflow_call:
