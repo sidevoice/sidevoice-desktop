@@ -13,6 +13,10 @@ use serde_json::{json, Value};
 /// signature without one would stop validating with them.
 pub const TIMESTAMP_URL: &str = "http://timestamp.acs.microsoft.com";
 
+/// The uninstaller the installer carries, by the name 7-Zip unpacks it as: `release check-installer` requires it there
+/// (and, signed, signed like every other binary).
+pub const UNINSTALLER: &str = "uninstall.exe";
+
 /// The variables `bundle --signed` reads: the signing client's `Azure.CodeSigning.Dlib.dll` (its x64 build, as the
 /// x64 signtool loads it), then the account's endpoint, the account and the certificate profile (identifiers, not
 /// secrets: build.yml sets them).
@@ -20,12 +24,15 @@ pub const DLIB: &str = "ARTIFACT_SIGNING_DLIB";
 pub const ENDPOINT: &str = "ARTIFACT_SIGNING_ENDPOINT";
 pub const ACCOUNT: &str = "ARTIFACT_SIGNING_ACCOUNT";
 pub const PROFILE: &str = "ARTIFACT_SIGNING_PROFILE";
-/// What `release check-installer --signed` requires in each signer's subject: the validated organisation's name.
+/// What `release check-installer --signed` requires each signer's subject to name, exactly, as its common name (CN) or
+/// organisation (O): the validated organisation's legal name.
 pub const PUBLISHER: &str = "ARTIFACT_SIGNING_PUBLISHER";
 
 /// The credential types of `DefaultAzureCredential` the client must not try: all but the Azure CLI's. A runner is an
-/// Azure machine, and the managed identity's endpoint must never answer for us; the others are a person's.
-const EXCLUDED_CREDENTIALS: [&str; 8] = [
+/// Azure machine, and the managed identity's endpoint must never answer for us; nor may a service principal in the
+/// environment's variables; the others are a person's.
+const EXCLUDED_CREDENTIALS: [&str; 9] = [
+    "EnvironmentCredential",
     "ManagedIdentityCredential",
     "WorkloadIdentityCredential",
     "SharedTokenCacheCredential",
@@ -76,8 +83,41 @@ pub const SIGNATURE_SCRIPT: &str =
     "$ErrorActionPreference = 'Stop'; $s = Get-AuthenticodeSignature -LiteralPath $env:SIGNED_FILE; \
      \"{0}`n{1}`n{2}\" -f $s.Status, $s.SignerCertificate.Subject, $s.TimeStamperCertificate.Subject";
 
-/// What is wrong with a signature [`SIGNATURE_SCRIPT`] reported, if anything: it must be valid, by `publisher`, and
-/// timestamped.
+/// The attributes of a distinguished name as .NET writes it (`CN=A, O="B, C", C=ES`): `(type, value)` pairs, the type
+/// upper-cased, the value unquoted. A comma inside quotes, or escaped with a backslash, is part of the value.
+pub fn subject_attributes(subject: &str) -> Vec<(String, String)> {
+    let mut parts = Vec::new();
+    let (mut current, mut quoted, mut chars) = (String::new(), false, subject.chars().peekable());
+    while let Some(c) = chars.next() {
+        match c {
+            '\\' => current.extend(chars.next()),
+            '"' if quoted && chars.peek() == Some(&'"') => {
+                chars.next();
+                current.push('"');
+            }
+            '"' => quoted = !quoted,
+            ',' | ';' | '+' if !quoted => parts.push(std::mem::take(&mut current)),
+            c => current.push(c),
+        }
+    }
+    parts.push(current);
+    parts
+        .into_iter()
+        .filter_map(|part| {
+            let (kind, value) = part.split_once('=')?;
+            Some((kind.trim().to_ascii_uppercase(), value.trim().to_owned()))
+        })
+        .collect()
+}
+
+/// Whether `subject` names `publisher` exactly as its common name or its organisation.
+pub fn names_publisher(subject: &str, publisher: &str) -> bool {
+    !publisher.is_empty()
+        && subject_attributes(subject).iter().any(|(kind, value)| (kind == "CN" || kind == "O") && value == publisher)
+}
+
+/// What is wrong with a signature [`SIGNATURE_SCRIPT`] reported, if anything: it must be valid, by `publisher` (its
+/// subject's CN or O, exactly), and timestamped.
 pub fn signature_problem(report: &str, publisher: &str) -> Option<String> {
     let mut lines = report.lines().map(str::trim);
     let (status, subject, timestamper) =
@@ -85,7 +125,7 @@ pub fn signature_problem(report: &str, publisher: &str) -> Option<String> {
     if status != "Valid" {
         return Some(format!("signature status {status:?}, not Valid"));
     }
-    if publisher.is_empty() || !subject.contains(publisher) {
+    if !names_publisher(subject, publisher) {
         return Some(format!("signed by {subject:?}, not {publisher:?}"));
     }
     if timestamper.is_empty() {
@@ -126,6 +166,7 @@ mod tests {
         let excluded: Vec<&str> =
             meta["ExcludeCredentials"].as_array().unwrap().iter().map(|c| c.as_str().unwrap()).collect();
         assert!(excluded.contains(&"ManagedIdentityCredential"));
+        assert!(excluded.contains(&"EnvironmentCredential"));
         assert!(!excluded.contains(&"AzureCliCredential"));
     }
 
@@ -135,15 +176,50 @@ mod tests {
         assert_eq!(newest_sdk(["arm64", "x64"]), None);
     }
 
+    const OURS: &str = "Twentynine Tech Sociedad Limitada";
+
     #[test]
     fn a_signature_passes_only_valid_by_the_publisher_and_timestamped() {
-        let ours = "Valid\nCN=Twentynine Tech, O=Twentynine Tech, L=Madrid, C=ES\nCN=Microsoft Public RSA Time Stamping Authority\n";
-        assert_eq!(signature_problem(ours, "Twentynine Tech"), None);
-        assert!(signature_problem(&ours.replace("Valid", "NotSigned"), "Twentynine Tech").is_some());
+        let ours = "Valid\nCN=Twentynine Tech Sociedad Limitada, O=Twentynine Tech Sociedad Limitada, L=Vigo, S=Pontevedra, C=ES\nCN=Microsoft Public RSA Time Stamping Authority\n";
+        assert_eq!(signature_problem(ours, OURS), None);
+        assert!(signature_problem(&ours.replace("Valid", "NotSigned"), OURS).is_some());
         assert!(signature_problem(ours, "Someone Else").is_some());
+        assert!(signature_problem(ours, "Twentynine Tech").is_some());
         assert!(signature_problem(ours, "").is_some());
-        assert!(signature_problem("Valid\nCN=Twentynine Tech\n\n", "Twentynine Tech").is_some());
-        assert!(signature_problem("", "Twentynine Tech").is_some());
+        assert!(signature_problem("Valid\nCN=Twentynine Tech Sociedad Limitada\n\n", OURS).is_some());
+        assert!(signature_problem("", OURS).is_some());
+    }
+
+    #[test]
+    fn the_publisher_is_the_whole_cn_or_o_never_a_part_of_it() {
+        assert!(names_publisher("CN=Twentynine Tech Sociedad Limitada, C=ES", OURS));
+        assert!(names_publisher("CN=Someone, O=Twentynine Tech Sociedad Limitada, C=ES", OURS));
+        assert!(!names_publisher(
+            "CN=Not Twentynine Tech Sociedad Limitada, O=Not Twentynine Tech Sociedad Limitada",
+            OURS
+        ));
+        assert!(!names_publisher("CN=Twentynine Tech Sociedad Limitada Ltd, C=ES", OURS));
+        assert!(!names_publisher("OU=Twentynine Tech Sociedad Limitada, CN=Other", OURS));
+        assert!(!names_publisher("L=Twentynine Tech Sociedad Limitada", OURS));
+        assert!(!names_publisher("", OURS));
+    }
+
+    #[test]
+    fn a_quoted_value_keeps_its_commas() {
+        let subject = r#"CN="Twentynine Tech, Sociedad Limitada", O="Say ""hi"", Ltd", L=Vigo, C=ES"#;
+        assert_eq!(
+            subject_attributes(subject),
+            [
+                ("CN".to_owned(), "Twentynine Tech, Sociedad Limitada".to_owned()),
+                ("O".to_owned(), r#"Say "hi", Ltd"#.to_owned()),
+                ("L".to_owned(), "Vigo".to_owned()),
+                ("C".to_owned(), "ES".to_owned()),
+            ]
+        );
+        assert!(names_publisher(subject, "Twentynine Tech, Sociedad Limitada"));
+        assert!(!names_publisher(subject, "Twentynine Tech"));
+        assert!(!names_publisher(r#"CN="Evil, CN=Twentynine Tech Sociedad Limitada""#, OURS));
+        assert!(names_publisher(r"CN=Twentynine Tech\, SL, C=ES", "Twentynine Tech, SL"));
     }
 
     #[test]

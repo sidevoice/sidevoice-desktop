@@ -65,10 +65,12 @@
 //!
 //! The Windows app, in the `windows` job after `bundle` (platform/release/windows.rs):
 //!
-//! - `release check-installer [--signed]`: the installer unpacked (7-Zip): the app's executable is inside; with
-//!   `--signed`, the installer and every binary inside (the app as the installer holds it) pass `signtool verify /pa`, are signed by
-//!   `ARTIFACT_SIGNING_PUBLISHER` and timestamped, and the updater's `.sig` was made after the installer's signature.
-//!   Without, their signatures are listed.
+//! - `release check-installer [--signed] [--channel C]`: the installer unpacked (7-Zip): the app's executable and the
+//!   uninstaller are inside; with `--channel release` or `nightly`, the updater's `.sig` is beside it. With `--signed`,
+//!   the installer and every binary inside (the app as the installer holds it) pass `signtool verify /pa`, are signed by
+//!   `ARTIFACT_SIGNING_PUBLISHER` (its subject's CN or O, exactly) and timestamped, and a `.sig` is no older than the
+//!   installer (only its presence and age: the updater signature itself is not verified here). Without, their
+//!   signatures are listed.
 //! - `release first-open` (a CI runner): the app started with no settings: the bundled interface comes up.
 //!
 //! Setting up a build (`.github/actions/setup-rust`):
@@ -163,7 +165,7 @@ use xtask::{checks, host_graph, mobile, packaging, platform, platform_guard, pub
 const USAGE: &str =
     "usage: cargo xtask web | lint | platform-guard | host-graph | platform-clippy | test | voice-contract | icons | permissions | two-users | bundle [--signed] [--channel C] | engine-rev
   | sherpa-libs | release app [--signed] [--channel C] | release check-app [--signed] | release first-open
-  | release check-installer [--signed]
+  | release check-installer [--signed] [--channel C]
   | release package [--signed] | release sign-package | release checksums | release forget-secrets
   | release package-screens
   | probe probe-app | probe local-host | probe probe | probe voice-models | probe card | probe exit
@@ -233,8 +235,14 @@ fn main() -> ExitCode {
         ["release", "check-app"] => platform::release::check_app(false),
         ["release", "check-app", "--signed"] => platform::release::check_app(true),
         ["release", "first-open"] => platform::release::first_open(),
-        ["release", "check-installer"] => platform::release::check_installer(false),
-        ["release", "check-installer", "--signed"] => platform::release::check_installer(true),
+        ["release", "check-installer"] => platform::release::check_installer(false, Channel::Dev),
+        ["release", "check-installer", "--channel", c] => {
+            Channel::parse(c).and_then(|c| platform::release::check_installer(false, c))
+        }
+        ["release", "check-installer", "--signed"] => platform::release::check_installer(true, Channel::Dev),
+        ["release", "check-installer", "--signed", "--channel", c] => {
+            Channel::parse(c).and_then(|c| platform::release::check_installer(true, c))
+        }
         ["release", "package"] => platform::release::package(false),
         ["release", "package", "--signed"] => platform::release::package(true),
         ["release", "sign-package"] => platform::release::sign_package(),

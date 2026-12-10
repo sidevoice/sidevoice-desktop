@@ -507,7 +507,7 @@ jobs:
       ARTIFACT_SIGNING_ENDPOINT: https://neu.codesigning.azure.net/
       ARTIFACT_SIGNING_ACCOUNT: Sidevoice
       ARTIFACT_SIGNING_PROFILE: sidevoice-public-trust
-      ARTIFACT_SIGNING_PUBLISHER: Twentynine Tech
+      ARTIFACT_SIGNING_PUBLISHER: Twentynine Tech Sociedad Limitada
     steps:
       - uses: actions/checkout@v4
         with:
@@ -566,10 +566,11 @@ jobs:
           # Crash reports (docs/CRASH_REPORTS.md): a release or nightly build sends them; a dev build has no DSN and sends nothing.
           SIDEVOICE_SENTRY_DSN: ${{ needs.changes.outputs.channel != 'dev' && vars.SENTRY_DSN || '' }}
         run: cargo xtask bundle ${{ needs.changes.outputs.windows-sign == 'true' && '--signed' || '' }} --channel ${{ needs.changes.outputs.channel }}
-      # The gate: the installer holds the app and, in a signing run, it and every binary in it are signed by
-      # the publisher and timestamped, or nothing is uploaded or published. An unsigned run lists the signatures.
+      # The gate: the installer holds the app and the uninstaller (a release or nightly: with its updater .sig) and, in a
+      # signing run, it and every binary in it are signed by the publisher and timestamped, or nothing is uploaded or
+      # published. An unsigned run lists the signatures.
       - name: Check the installer (the app inside; signed, every binary in it)
-        run: cargo xtask release check-installer ${{ needs.changes.outputs.windows-sign == 'true' && '--signed' || '' }}
+        run: cargo xtask release check-installer ${{ needs.changes.outputs.windows-sign == 'true' && '--signed' || '' }} --channel ${{ needs.changes.outputs.channel }}
       # Nothing after this needs Azure: the tests and the real-model call run without the session.
       - name: Log out of Azure
         if: always() && needs.changes.outputs.windows-sign == 'true'

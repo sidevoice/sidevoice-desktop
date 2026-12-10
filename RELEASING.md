@@ -292,7 +292,8 @@ leaves the signed, notarized and stapled `dist/Sidevoice_X.Y.Z_aarch64.dmg` and 
 ## Windows signing
 
 A release's and the nightly's Windows app, its installer and every binary in it are signed with **Artifact Signing**
-(Microsoft's signing service; the certificate names the validated organisation, Twentynine Tech), so SmartScreen and
+(Microsoft's signing service; the certificate names the validated organisation, Twentynine Tech Sociedad Limitada:
+`CN=Twentynine Tech Sociedad Limitada, O=Twentynine Tech Sociedad Limitada, L=Vigo, S=Pontevedra, C=ES`), so SmartScreen and
 Windows name a verified publisher. A manual run of `build` from `main` with `sign` on signs too (a dry run: nothing is
 published). Pull requests and every other branch are unsigned and never log into Azure.
 
@@ -305,17 +306,24 @@ published). Pull requests and every other branch are unsigned and never log into
   `repo:sidevoice@332465409/sidevoice-desktop@1399407158:ref:refs/heads/main`), and the identity may only sign with the
   account's certificate profile. The identity, the account (`Sidevoice`, North Europe) and the profile
   (`sidevoice-public-trust`) are declared in the infrastructure repository (`signing` module); `build.yml` names their
-  identifiers.
+  identifiers. `id-token: write` is job-wide: every step of the `windows` job could ask for an OIDC token, not only the
+  login. What keeps that safe is that only `main`'s reviewed commit runs in a job that has it (see "What is built is
+  main's"); logging out of Azure after the gate is tidying, not isolation.
 - **How.** The job installs Microsoft's signing client (NuGet `Microsoft.ArtifactSigning.Client`, version and digest
   pinned in `build.yml`) and `cargo xtask bundle --signed` hands Tauri's bundler a `bundle.windows.signCommand`: the
   Windows SDK's `signtool sign` with the client's dlib, a `metadata.json` naming the account and profile, SHA-256 and
   Microsoft's RFC 3161 timestamp (the certificates last three days; the timestamp keeps the signature valid). The client
-  authenticates through the Azure CLI's session only. The bundler signs the app's executable, the NSIS plugins, the
+  authenticates through the Azure CLI's session only (every other credential type, the environment's included, is
+  excluded in `metadata.json`). The bundler signs the app's executable, the NSIS plugins, the
   uninstaller and the installer, then the updater's key signs the installer.
-- **The gate**: `cargo xtask release check-installer --signed` unpacks the installer (7-Zip), requires the app's executable
-  inside, and requires the installer and every `.exe` and `.dll` inside it (the app as it ships: the bundler signs a copy
-  for the installer and puts the unsigned build back in `target/release`) to pass `signtool verify /pa`, be signed by `Twentynine Tech` and timestamped. If anything fails, nothing is
-  uploaded or published. Without `--signed` (pull requests) it checks the same contents and lists their signatures.
+- **The gate**: `cargo xtask release check-installer --signed --channel C` unpacks the installer (7-Zip), requires the
+  app's executable and the uninstaller (`uninstall.exe`) inside and, for a release or the nightly, the updater's `.sig`
+  beside it, and requires the installer and every `.exe` and `.dll` inside it (the app as it ships: the bundler signs a
+  copy for the installer and puts the unsigned build back in `target/release`) to pass `signtool verify /pa`, name
+  `Twentynine Tech Sociedad Limitada` exactly as their signer's CN or O, and be timestamped; a `.sig` must be no older
+  than the installer (made after its Authenticode signature; the gate checks its presence and age, not the updater
+  signature itself). If anything fails, nothing is uploaded or published. Without `--signed` (pull requests) it checks
+  the same contents and lists their signatures.
 - **What is built is main's.** The workflow's first job (`ref`, inline shell over the GitHub API, no checkout) resolves
   the commit every other job checks out: with a release's tag, the commit of a `vX.Y.Z` (or `-rc.N`) tag, looked up under
   `refs/tags` (never a branch of that name), that `main` already contains; otherwise the commit the run is for (on

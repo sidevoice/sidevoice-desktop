@@ -8,7 +8,7 @@ use std::path::{Path, PathBuf};
 
 use super::Os;
 use crate::platform::authenticode;
-use crate::util::{ensure, files, fresh_dir, name, product_name, required_env, target_dir, work, write, Cmd};
+use crate::util::{ensure, files, fresh_dir, name, product_name, required_env, target_dir, work, write, Channel, Cmd};
 use crate::Result;
 
 /// The app's identifier: the folder Tauri creates under each Known Folder.
@@ -55,12 +55,14 @@ impl Os for Native {
         Ok(authenticode::sign_config(&text(&signtool), &text(&dlib), &text(&path), &product_name()?).to_string())
     }
 
-    /// The one NSIS installer, unpacked with 7-Zip: the app's executable must be inside. Then the installer and every
-    /// binary inside: with `signed`, each must pass `signtool verify /pa` and be signed by `ARTIFACT_SIGNING_PUBLISHER`,
-    /// timestamped, and the installer's updater signature (`.sig`) made after it; without, their signatures are only
-    /// listed. The app is checked as the installer holds it: the bundler patches and signs a copy for each package and
-    /// puts the unsigned build back in target/release afterwards.
-    fn check_installer(signed: bool) -> Result<()> {
+    /// The one NSIS installer, unpacked with 7-Zip: the app's executable and the uninstaller must be inside, and for a
+    /// release or nightly `channel` the installer's updater signature (`.sig`) beside it. Then the installer and every
+    /// binary inside: with `signed`, each must pass `signtool verify /pa`, be signed by `ARTIFACT_SIGNING_PUBLISHER` and
+    /// timestamped, and the `.sig`, when there is one, be no older than the installer (made after its Authenticode
+    /// signature: its presence and age are checked here, not the updater signature itself); without, their signatures
+    /// are only listed. The app is checked as the installer holds it: the bundler patches and signs a copy for each
+    /// package and puts the unsigned build back in target/release afterwards.
+    fn check_installer(signed: bool, channel: Channel) -> Result<()> {
         let bundle = target_dir().join("release/bundle/nsis");
         let installers: Vec<PathBuf> =
             files(&bundle)?.into_iter().filter(|path| name(path).to_ascii_lowercase().ends_with(".exe")).collect();
@@ -76,9 +78,17 @@ impl Os for Native {
         let mut inside = Vec::new();
         binaries(&contents, &mut inside)?;
         inside.sort();
+        for wanted in [name(&app), authenticode::UNINSTALLER.to_owned()] {
+            ensure(
+                inside.iter().any(|path| name(path).eq_ignore_ascii_case(&wanted)),
+                format!("{} holds no {wanted}: {inside:?}", installer.display()),
+            )?;
+        }
+        // A release's and the nightly's installer is signed as an update by the updater's key (`bundle --channel`).
+        let sig = installer.with_extension("exe.sig");
         ensure(
-            inside.iter().any(|path| name(path).eq_ignore_ascii_case(&name(&app))),
-            format!("{} holds no {}: {inside:?}", installer.display(), name(&app)),
+            channel == Channel::Dev || sig.is_file(),
+            format!("a {} build has no updater signature: {} is not there", channel.name(), sig.display()),
         )?;
         let checked: Vec<&PathBuf> = std::iter::once(installer).chain(&inside).collect();
         if !signed {
@@ -100,7 +110,6 @@ impl Os for Native {
                 problems.push(format!("{}: {problem}", file.display()));
             }
         }
-        let sig = installer.with_extension("exe.sig");
         if sig.is_file() {
             let modified = |path: &Path| fs::metadata(path).and_then(|m| m.modified()).map_err(|e| e.to_string());
             ensure(
