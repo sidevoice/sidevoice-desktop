@@ -8,9 +8,7 @@ use std::path::{Path, PathBuf};
 
 use super::Os;
 use crate::platform::authenticode;
-use crate::util::{
-    ensure, files, fresh_dir, name, product_name, read_bytes, required_env, target_dir, work, write, Cmd,
-};
+use crate::util::{ensure, files, fresh_dir, name, product_name, required_env, target_dir, work, write, Cmd};
 use crate::Result;
 
 /// The app's identifier: the folder Tauri creates under each Known Folder.
@@ -57,10 +55,11 @@ impl Os for Native {
         Ok(authenticode::sign_config(&text(&signtool), &text(&dlib), &text(&path), &product_name()?).to_string())
     }
 
-    /// The one NSIS installer, unpacked with 7-Zip: the app inside must be the executable built (and signed) here. Then
-    /// the installer, the app and every other binary inside: with `signed`, each must pass `signtool verify /pa` and be
-    /// signed by `ARTIFACT_SIGNING_PUBLISHER`, timestamped, and the installer's updater signature (`.sig`) made after
-    /// it; without, their signatures are only listed.
+    /// The one NSIS installer, unpacked with 7-Zip: the app's executable must be inside. Then the installer and every
+    /// binary inside: with `signed`, each must pass `signtool verify /pa` and be signed by `ARTIFACT_SIGNING_PUBLISHER`,
+    /// timestamped, and the installer's updater signature (`.sig`) made after it; without, their signatures are only
+    /// listed. The app is checked as the installer holds it: the bundler patches and signs a copy for each package and
+    /// puts the unsigned build back in target/release afterwards.
     fn check_installer(signed: bool) -> Result<()> {
         let bundle = target_dir().join("release/bundle/nsis");
         let installers: Vec<PathBuf> =
@@ -77,16 +76,11 @@ impl Os for Native {
         let mut inside = Vec::new();
         binaries(&contents, &mut inside)?;
         inside.sort();
-        let shipped = inside
-            .iter()
-            .position(|path| name(path).eq_ignore_ascii_case(&name(&app)))
-            .ok_or_else(|| format!("{} holds no {}: {inside:?}", installer.display(), name(&app)))?;
         ensure(
-            read_bytes(&inside[shipped])? == read_bytes(&app)?,
-            format!("the {} in the installer is not the one built here ({})", name(&app), app.display()),
+            inside.iter().any(|path| name(path).eq_ignore_ascii_case(&name(&app))),
+            format!("{} holds no {}: {inside:?}", installer.display(), name(&app)),
         )?;
-        inside.remove(shipped);
-        let checked: Vec<&PathBuf> = [installer, &app].into_iter().chain(&inside).collect();
+        let checked: Vec<&PathBuf> = std::iter::once(installer).chain(&inside).collect();
         if !signed {
             for file in checked {
                 eprintln!("{}: {}", file.display(), signature(file)?.replace('\n', " | "));

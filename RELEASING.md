@@ -312,9 +312,9 @@ published). Pull requests and every other branch are unsigned and never log into
   Microsoft's RFC 3161 timestamp (the certificates last three days; the timestamp keeps the signature valid). The client
   authenticates through the Azure CLI's session only. The bundler signs the app's executable, the NSIS plugins, the
   uninstaller and the installer, then the updater's key signs the installer.
-- **The gate**: `cargo xtask release check-installer --signed` unpacks the installer (7-Zip), requires the app inside to
-  be the executable built and signed in the job, and requires the installer, the app and every `.exe` and `.dll` inside
-  to pass `signtool verify /pa`, be signed by `Twentynine Tech` and timestamped. If anything fails, nothing is
+- **The gate**: `cargo xtask release check-installer --signed` unpacks the installer (7-Zip), requires the app's executable
+  inside, and requires the installer and every `.exe` and `.dll` inside it (the app as it ships: the bundler signs a copy
+  for the installer and puts the unsigned build back in `target/release`) to pass `signtool verify /pa`, be signed by `Twentynine Tech` and timestamped. If anything fails, nothing is
   uploaded or published. Without `--signed` (pull requests) it checks the same contents and lists their signatures.
 - **What is built is main's.** The workflow's first job (`ref`, inline shell over the GitHub API, no checkout) resolves
   the commit every other job checks out: with a release's tag, the commit of a `vX.Y.Z` (or `-rc.N`) tag, looked up under

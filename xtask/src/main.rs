@@ -65,8 +65,8 @@
 //!
 //! The Windows app, in the `windows` job after `bundle` (platform/release/windows.rs):
 //!
-//! - `release check-installer [--signed]`: the installer unpacked (7-Zip): the app inside is the one built here; with
-//!   `--signed`, the installer, the app and every binary inside pass `signtool verify /pa`, are signed by
+//! - `release check-installer [--signed]`: the installer unpacked (7-Zip): the app's executable is inside; with
+//!   `--signed`, the installer and every binary inside (the app as the installer holds it) pass `signtool verify /pa`, are signed by
 //!   `ARTIFACT_SIGNING_PUBLISHER` and timestamped, and the updater's `.sig` was made after the installer's signature.
 //!   Without, their signatures are listed.
 //! - `release first-open` (a CI runner): the app started with no settings: the bundled interface comes up.
