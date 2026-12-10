@@ -1,5 +1,21 @@
 # Changelog
 
+## [0.8.0](https://github.com/sidevoice/sidevoice-desktop/compare/v0.7.0...v0.8.0) (2026-12-10)
+
+
+### Features
+
+* **card:** room below/above and the transcript's own window ([#556](https://github.com/sidevoice/sidevoice-desktop/issues/556)) ([cac24ac](https://github.com/sidevoice/sidevoice-desktop/commit/cac24ac5d12a5f432bd936100d0d335bcb5e0c59))
+* **media:** reduce other apps' media by 80, 50 or 25 % (or mute) ([#557](https://github.com/sidevoice/sidevoice-desktop/issues/557)) ([b6eff57](https://github.com/sidevoice/sidevoice-desktop/commit/b6eff57aab1f11bef63e21d15e86ac4b0a68570b))
+* **mobile:** the iOS edge swipe goes back through the page's history ([#559](https://github.com/sidevoice/sidevoice-desktop/issues/559)) ([ef2ea32](https://github.com/sidevoice/sidevoice-desktop/commit/ef2ea32e736adb8d8523aaa16d8af52d4b1a1a16))
+
+
+### Bug Fixes
+
+* **deps:** web 0.37.0 ([#560](https://github.com/sidevoice/sidevoice-desktop/issues/560)) ([c23c73f](https://github.com/sidevoice/sidevoice-desktop/commit/c23c73ff3ae7dd3cb30192c7dca0ce58e7ba3b35))
+* **deps:** web 0.38.0 ([#564](https://github.com/sidevoice/sidevoice-desktop/issues/564)) ([427f717](https://github.com/sidevoice/sidevoice-desktop/commit/427f7173baf04527250274b86858314f36857256))
+* **transcript:** the transcript's window never brings the app in front ([#561](https://github.com/sidevoice/sidevoice-desktop/issues/561)) ([1ee8b33](https://github.com/sidevoice/sidevoice-desktop/commit/1ee8b33d4438724668224504ee5e4c744ae38c24))
+
 ## [0.7.0](https://github.com/sidevoice/sidevoice-desktop/compare/v0.6.0...v0.7.0) (2026-11-30)
 
 
