@@ -38,7 +38,7 @@ use sidevoice_mobile_plugin::{
 use sidevoice_shared::app::{AppHost, CallActivity};
 use sidevoice_shared::rejoin::{Gone, Rejoin, Report};
 use sidevoice_shared::sidevoice_voice::{AudioSession, Session, SessionConfig, SessionMode};
-use sidevoice_shared_tauri::platform::media_controls::CallState;
+use sidevoice_shared_tauri::platform::media_controls::{self, CallState};
 use tauri::{AppHandle, Manager};
 
 /// How the call uses the audio session (iOS; D-AUDIO-SESSION, sidevoice-voice's `SessionConfig`): play-and-record, the
