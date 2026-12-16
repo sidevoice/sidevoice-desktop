@@ -38,33 +38,27 @@ use sidevoice_mobile_plugin::{
 use sidevoice_shared::app::{AppHost, CallActivity};
 use sidevoice_shared::rejoin::{Gone, Rejoin, Report};
 use sidevoice_shared::sidevoice_voice::{AudioSession, Session, SessionConfig, SessionMode};
-use sidevoice_shared_tauri::platform::media_controls::{self, CallState};
+use sidevoice_shared_tauri::platform::media_controls::CallState;
 use tauri::{AppHandle, Manager};
 
 /// How the call uses the audio session (iOS; D-AUDIO-SESSION, sidevoice-voice's `SessionConfig`): play-and-record, the
-/// loudspeaker rather than the receiver when nothing else is plugged in, a Bluetooth hands-free headset allowed, and a
-/// mode that follows the route ([`mode_for`]): `.default` while the call plays on the phone itself, `.voiceChat` while it
-/// plays on headphones, Bluetooth, a car or AirPlay. Activating it interrupts other apps' audio (no mix-with-others is
-/// declared). The voice's own echo cancellation is the app's: neither mode brings any to the audio unit the call opens.
-const fn call_audio(mode: SessionMode) -> SessionConfig {
-    SessionConfig {
-        mode,
-        speaker: true,
-        bluetooth: true,
-    }
-}
+/// loudspeaker rather than the receiver when nothing else is plugged in, a Bluetooth hands-free headset allowed, in
+/// `.voiceChat` on every route ([`CALL_MODE`]). Activating it interrupts other apps' audio (no mix-with-others is declared).
+/// The echo of the call's own voice is taken out by Apple's voice processing: on iOS the voice plays and records through one
+/// Voice Processing I/O unit (sidevoice-voice), which cancels the echo of what it plays in either mode.
+const CALL_AUDIO: SessionConfig = SessionConfig {
+    mode: CALL_MODE,
+    speaker: true,
+    bluetooth: true,
+};
 
-/// The session's mode for a route (operator decision, 2026-11-13, tested on a device): `.default` is loud on the phone's
-/// own receiver and loudspeaker (`.voiceChat` and `.videoChat` are quiet there), but with it the AirPods' press-to-mute
-/// gesture does not work, which it does in `.voiceChat`; so `.voiceChat` whenever the route is not the phone itself.
-/// `on_phone` is [`audio_session::on_phone`]: where it is unknown (no session, no output) the loud mode is kept.
-fn mode_for(on_phone: Option<bool>) -> SessionMode {
-    if on_phone == Some(false) {
-        SessionMode::VoiceChat
-    } else {
-        SessionMode::Default
-    }
-}
+/// The session's mode, on every route (sidevoice-desktop#566, operator decision 2026-12-16): `.voiceChat`, the mode of the
+/// voice-processing unit the call plays and records through. Until then the phone's own receiver and loudspeaker played in
+/// `.default` (2026-11-13: `.voiceChat` was quiet there), but that was `.voiceChat` over a plain RemoteIO unit, which Apple
+/// documents as giving a lower playback level; with voice processing the call plays at a call's level, and the voice raises
+/// it further where needed (its playback gain). `.voiceChat` also keeps the AirPods' press-to-mute gesture working on every
+/// route, and no route change switches the mode under a running call any more.
+const CALL_MODE: SessionMode = SessionMode::VoiceChat;
 
 /// Logs the audio session as it is `when` (iOS; target `audio`, `info`, so the app's file only: the system's names, levels and
 /// the route's port types, never a port's name or a word of the call). Nothing where there is no session to describe.
@@ -74,11 +68,9 @@ fn report(when: &str) {
     }
 }
 
-/// Declares the call's use of the audio session for the route as it is now, and answers the mode declared. Activates
-/// nothing.
-pub fn configure() -> Result<SessionMode, String> {
-    let mode = mode_for(audio_session::on_phone());
-    let declared = Session::configure(&call_audio(mode)).map(|()| mode);
+/// Declares the call's use of the audio session ([`CALL_AUDIO`]). Activates nothing.
+pub fn configure() -> Result<(), String> {
+    let declared = Session::configure(&CALL_AUDIO);
     report("declared");
     declared
 }
@@ -97,8 +89,6 @@ const QUIT_SERVICE_LIMIT: Duration = Duration::from_millis(1500);
 /// The phone's side of the host's voice calls: the audio session while any of them has audio open.
 #[derive(Default)]
 pub struct PhoneCall {
-    /// The app, whose press-to-mute observer is added again when the mode switches to voice chat (`None` in a test).
-    app: Option<AppHandle>,
     /// Held across every activation and deactivation, so that the state and the session change together (an interruption's
     /// end cannot activate it again after the last call's audio has stopped).
     audio: Mutex<Audio>,
@@ -108,8 +98,6 @@ pub struct PhoneCall {
 
 #[derive(Debug, Default)]
 struct Audio {
-    /// The mode the session was declared in last, once it has been (it follows the route: [`PhoneCall::follow_route`]).
-    declared: Option<SessionMode>,
     /// Whether a voice call has audio open: the session is active.
     open: bool,
     /// The system's call, where the system makes its audio ready ([`call_activates_audio`]).
@@ -207,63 +195,28 @@ fn cue_refusal(held: bool, audio: &Audio) -> Option<String> {
 /// What a voice call's audio refused for want of the system's session says (sidevoice-voice's code for it).
 const ACTIVATE_FAILED: &str = "audio-session-activate-failed";
 
+/// Whether a route change (the system's line, `route change: reason …`) is a device that came or went.
+fn moves_a_device(why: &str) -> bool {
+    why.contains("reason newDeviceAvailable") || why.contains("reason oldDeviceUnavailable")
+}
+
 impl PhoneCall {
-    /// The phone's side of `app`'s voice calls.
-    pub fn new(app: AppHandle) -> PhoneCall {
-        PhoneCall {
-            app: Some(app),
-            ..PhoneCall::default()
-        }
-    }
-
-    /// The media services reset took the session's declaration with them: declared again, for the route as it is.
+    /// The media services reset took the session's declaration with them: declared again.
     fn redeclare(&self) -> Result<(), String> {
-        let mut audio = self.audio.lock().unwrap();
-        let mode = configure()?;
-        audio.declared = Some(mode);
-        Ok(())
+        let _audio = self.audio.lock().unwrap();
+        configure()
     }
 
-    /// The route changed (`why`: the system's line, with its reason): while a voice call's audio is open, the session is
-    /// declared in the mode the new route wants ([`mode_for`]), live, with the call and the room untouched. The declaration
-    /// is itself a change of the route (reason `categoryChange`), which makes the voice open its streams again by itself
-    /// as the route is now, the audio only (sidevoice-voice's `recovery`: at most a brief glitch). A call that plays on the
-    /// receiver is moved to the loudspeaker again, as at its start, since the change of the route undid the override.
+    /// The route changed (`why`: the system's line, with its reason): while a voice call's audio is open and a device came
+    /// or went (headphones, Bluetooth, a car), a call that now plays on the phone itself is moved to its loudspeaker again,
+    /// as at its start, since the change of the route undid the override. The mode stays (`.voiceChat` on every route), and
+    /// the voice's unit plays on through the change. Only a device that came or went: the override is itself a change of
+    /// the route (reason `override`), which must not move it again.
     fn follow_route(&self, why: &str) {
-        let mut audio = self.audio.lock().unwrap();
-        if audio.open {
-            self.settle_mode(&mut audio, why, true);
-        }
-    }
-
-    /// Declares the mode the route as it is wants, if it is not the one declared (`why`: the moment, for the log). A switch
-    /// is itself a change of the route, so a call that plays on the receiver is moved to the loudspeaker again (`speaker`:
-    /// not at the call's start, which does it itself afterwards), in CallKit's calls too, as at their start; and a switch to
-    /// `.voiceChat` adds the press-to-mute observer again, as each call does when its record session goes active.
-    fn settle_mode(&self, audio: &mut Audio, why: &str, speaker: bool) {
-        let wanted = mode_for(audio_session::on_phone());
-        let Some(now) = audio.declared else { return };
-        if now == wanted {
-            return;
-        }
-        match Session::configure(&call_audio(wanted)) {
-            Ok(()) => {
-                audio.declared = Some(wanted);
-                tracing::info!(target: "audio", from = ?now, to = ?wanted, reason = why, "the audio session's mode was switched");
-                if speaker {
-                    loudspeaker::take();
-                }
-                if wanted == SessionMode::VoiceChat {
-                    if let Some(app) = &self.app {
-                        media_controls::reobserve_input_mute(app);
-                    }
-                }
-                report("after the mode switch");
-            }
-            Err(_) => {
-                // The system's text stays out of the log: the modes and the reason say what was asked.
-                tracing::warn!(target: "audio", from = ?now, to = ?wanted, reason = why, "the audio session's mode was not switched; the route may be quiet");
-            }
+        let audio = self.audio.lock().unwrap();
+        if audio.open && moves_a_device(why) {
+            loudspeaker::take();
+            report("after the route moved");
         }
     }
 
@@ -339,7 +292,7 @@ impl CallActivity for PhoneCall {
         // Declared again first, the same as at the app's start: whatever took the declaration away under an earlier call
         // (a reset of the media services) does not keep this one from recording.
         match configure() {
-            Ok(mode) => audio.declared = Some(mode),
+            Ok(()) => {}
             Err(_) => {
                 tracing::warn!(target: "audio", "call: the audio session was not declared again");
             }
@@ -367,9 +320,6 @@ impl CallActivity for PhoneCall {
                 }
             }
         }
-        // The route may have moved as the session went active (a headset's hands-free appears at the activation): the mode
-        // of the route as it is, before any stream is open.
-        self.settle_mode(&mut audio, "the call's audio opening", false);
         // The session is active, the app's or the system's call's: a call on the phone itself plays on its loudspeaker, at its
         // full level, before any of the voice's streams opens (the move is a change of the route, which reopens them).
         loudspeaker::take();
@@ -404,8 +354,8 @@ impl CallActivity for PhoneCall {
 pub fn watch_interruptions(app: &AppHandle, phone: Arc<PhoneCall>) {
     // What the system says of the session, with the session as it is then, into the public `audio` log. The block runs on
     // the thread that posts, which may be one that is declaring the session: it takes no lock, only logs and hands the
-    // route changes over to a thread that follows the route ([`PhoneCall::follow_route`]), so that the mode is declared
-    // after the system is done posting. Our own declarations post `categoryChange` too: following them is idempotent, and a headset's hands-free that appears under one is a real move of the route.
+    // route changes over to a thread that follows the route ([`PhoneCall::follow_route`]), so that the loudspeaker is taken
+    // after the system is done posting.
     let (routes, route_changes) = mpsc::channel::<String>();
     let follower = phone.clone();
     if let Err(error) = std::thread::Builder::new()
@@ -2034,14 +1984,13 @@ mod tests {
     }
 
     #[test]
-    fn an_app_owned_call_activates_the_default_mode_and_a_system_owned_one_waits() {
+    fn an_app_owned_call_activates_its_session_and_a_system_owned_one_waits() {
         // What the room tells the phone at a call's start is `system_call(call_activates_audio(kind))`: the app's own call
-        // is no system's call, so the app activates the session (`call_audio`); CallKit's is activated by the
+        // is no system's call, so the app activates the session (`CALL_AUDIO`); CallKit's is activated by the
         // system, and the app waits for it.
         assert!(!call_activates_audio(false));
         let own = SystemAudio::None.call(call_activates_audio(false));
         assert_eq!(own.gate(false), Gate::Activate);
-        assert_eq!(mode_for(None), SessionMode::Default);
         assert_eq!(SystemAudio::None.call(true).gate(false), Gate::Wait);
         // A stale system's call (it ended, or the system refused it and it went on as the app's own) never keeps the app
         // from activating its session.
@@ -2104,36 +2053,34 @@ mod tests {
     }
 
     #[test]
-    fn the_session_is_play_and_record_on_the_loudspeaker_with_bluetooth_in_either_mode() {
-        for mode in [SessionMode::Default, SessionMode::VoiceChat] {
-            assert_eq!(
-                call_audio(mode),
-                SessionConfig {
-                    mode,
-                    speaker: true,
-                    bluetooth: true
-                }
-            );
-        }
-    }
-
-    #[test]
-    fn the_phone_itself_plays_in_the_default_mode_and_any_other_route_in_voice_chat() {
-        assert_eq!(mode_for(Some(true)), SessionMode::Default);
-        assert_eq!(mode_for(Some(false)), SessionMode::VoiceChat);
-        // No session or no output to read: the loud mode, as a call on the phone's own speaker.
-        assert_eq!(mode_for(None), SessionMode::Default);
-    }
-
-    #[test]
-    fn a_route_change_leaves_the_mode_alone_while_no_voice_call_s_audio_is_open() {
-        let phone = PhoneCall::default();
-        phone.audio.lock().unwrap().declared = Some(SessionMode::Default);
-        phone.follow_route("route change: reason newDeviceAvailable");
+    fn the_session_is_play_and_record_on_the_loudspeaker_in_voice_chat_on_every_route() {
         assert_eq!(
-            phone.audio.lock().unwrap().declared,
-            Some(SessionMode::Default)
+            CALL_AUDIO,
+            SessionConfig {
+                mode: SessionMode::VoiceChat,
+                speaker: true,
+                bluetooth: true
+            }
         );
+    }
+
+    #[test]
+    fn only_a_device_that_came_or_went_moves_the_call_to_the_loudspeaker_again() {
+        assert!(moves_a_device("route change: reason newDeviceAvailable"));
+        assert!(moves_a_device(
+            "route change: reason oldDeviceUnavailable, previous route Headphones"
+        ));
+        // The override itself, and our own declaration, are changes of the route too: following them would loop.
+        assert!(!moves_a_device("route change: reason override"));
+        assert!(!moves_a_device("route change: reason categoryChange"));
+        assert!(!moves_a_device("route change"));
+    }
+
+    #[test]
+    fn a_route_change_does_nothing_while_no_voice_call_s_audio_is_open() {
+        let phone = PhoneCall::default();
+        phone.follow_route("route change: reason newDeviceAvailable");
+        assert!(!phone.audio.lock().unwrap().open);
     }
 
     #[test]
