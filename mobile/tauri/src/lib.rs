@@ -663,7 +663,7 @@ fn run_app() {
             if call::configure().is_err() {
                 tracing::error!("the audio session was not declared; the call cannot record");
             }
-            let phone = Arc::new(call::PhoneCall::new(handle.clone()));
+            let phone = Arc::new(call::PhoneCall::default());
             // The screen kept on: by a download, and by a call whose person asked for it.
             let screen = Arc::new(screen::Screen::new(handle.clone()));
             app.manage(screen.clone());
