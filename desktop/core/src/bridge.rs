@@ -297,6 +297,12 @@ pub enum DeviceKind {
 }
 
 impl Command {
+    /// Whether the transcript's own window may run this command (by its name): taking back the person's turn from its pill.
+    /// Its × (`toggle-transcript`) is the app's own and never a `Command`.
+    pub fn from_transcript_window(name: &str) -> bool {
+        name == Command::CancelInput.name()
+    }
+
     pub fn name(&self) -> &'static str {
         match self {
             Command::ToggleMute => "toggle-mute",
@@ -761,6 +767,9 @@ mod tests {
         assert_eq!(parse(r#"{"command":"open-settings"}"#).unwrap(), Command::OpenSettings);
         assert_eq!(parse(r#"{"command":"show-settings"}"#).unwrap(), Command::ShowSettings);
         assert_eq!(parse(r#"{"command":"cancel-input"}"#).unwrap().name(), "cancel-input");
+        assert!(Command::from_transcript_window("cancel-input"));
+        assert!(!Command::from_transcript_window("hang-up"));
+        assert!(!Command::from_transcript_window("toggle-mute"));
         assert_eq!(parse(r#"{"command":"keep-alive"}"#).unwrap(), Command::KeepAlive);
         for (text, command) in
             [("hold-start", Command::HoldStart), ("hold-end", Command::HoldEnd), ("one-turn", Command::OneTurn)]
