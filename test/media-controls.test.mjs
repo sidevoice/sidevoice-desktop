@@ -111,9 +111,12 @@ function page(owned, origin) {
     [title[1]]: () => "Call", [title[2]]: () => "thread", [title[3]]: () => () => "Call",
     ...Object.fromEntries(setterCalls.map(name => [name, () => {}])),
   });
-  // The page's host: its Media Session where the app does not own the media, none where it does.
-  vm.runInContext(`${remoteSource}\n${fanoutSource[0]}\n${setterSource}\n${region}
-    globalThis.${host} = () => ({ presence: { media: ${owned ? '"app"' : '"page"'}, remote: ${owned ? "null" : `${remoteAt[1]}()`} } });
+  // The page's host: its Media Session where the app does not own the media, none where it does. The two chunks are
+  // separate modules, each minified on its own, so their top-level names may coincide: the provider's code keeps its own
+  // scope, as its module does in the page.
+  vm.runInContext(`const remote = (() => { ${remoteSource}\nreturn ${remoteAt[1]}; })();
+    ${fanoutSource[0]}\n${setterSource}\n${region}
+    globalThis.${host} = () => ({ presence: { media: ${owned ? '"app"' : '"page"'}, remote: ${owned ? "null" : "remote()"} } });
     globalThis.media = { prime: ${prime[1]}, apply: ${apply} };`, context);
   return { desktop, call, calls, handlers, audio, media: context.media };
 }
