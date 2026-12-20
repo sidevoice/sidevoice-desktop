@@ -1041,7 +1041,8 @@ it: a code is 1000 or 3000–4999 (else `InvalidAccessError`), a reason at most 
 page unloads), and a reason without a code is 1000. A `ws://` link opens only to a loopback or private-network host
 (sidevoice-web `privateHost`: the device's token travels in its subprotocols); anything else needs `wss://`. TLS is rustls on the system's verifier
 (rustls-platform-verifier, set up on Android by the mobile app, `platform/tls`), the stack the engine's requests use.
-The socket carries no `Origin` (the core admits a request without one) and the page's language as `Accept-Language`
+The socket carries the asking page's `Origin`, as its own websocket would (`tauri://localhost`, `http://tauri.localhost`: the local
+host's proxy refuses an upgrade without an app origin, so a link without one never reached this computer's core), and the page's language as `Accept-Language`
 (the room's close reasons are worded in it). Nothing the link carries is logged: only that it opened and how it
 closed (its code).
 
