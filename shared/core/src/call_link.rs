@@ -85,6 +85,10 @@ pub struct LinkRequest {
     pub protocols: Vec<String>,
     /// The page's language, as `Accept-Language`: the room words its close reasons in it.
     pub language: Option<String>,
+    /// The page's origin, as `Origin`: the link stands in for the page's own websocket and is admitted as that would be.
+    /// The desktop's local-host proxy refuses an upgrade without an app origin (local-host `proxy.rs`), so a link without
+    /// one never reaches this computer's core.
+    pub origin: Option<String>,
 }
 
 /// Why a link command was refused: a key the page reads, and an English sentence.
@@ -437,7 +441,7 @@ enum Socket {
     Tls(Box<WebSocketStream<tokio_rustls::client::TlsStream<TcpStream>>>),
 }
 
-/// The socket opened, with the request's subprotocols (the room answers with the first) and language.
+/// The socket opened, with the request's subprotocols (the room answers with the first), language and origin.
 async fn connect(request: &LinkRequest, secure: bool) -> Result<Socket, ()> {
     let mut handshake = request.url.as_str().into_client_request().map_err(|_| ())?;
     if !request.protocols.is_empty() {
@@ -446,6 +450,9 @@ async fn connect(request: &LinkRequest, secure: bool) -> Result<Socket, ()> {
     }
     if let Some(language) = request.language.as_deref().and_then(|language| HeaderValue::from_str(language).ok()) {
         handshake.headers_mut().insert("Accept-Language", language);
+    }
+    if let Some(origin) = request.origin.as_deref().and_then(|origin| HeaderValue::from_str(origin).ok()) {
+        handshake.headers_mut().insert("Origin", origin);
     }
     let uri = handshake.uri().clone();
     let host = uri.host().ok_or(())?.trim_start_matches('[').trim_end_matches(']').to_owned();
@@ -650,6 +657,9 @@ mod tests {
                 if let Some(language) = request.headers().get("Accept-Language") {
                     offered.lock().unwrap().push(format!("lang={}", language.to_str().unwrap()));
                 }
+                if let Some(origin) = request.headers().get("Origin") {
+                    offered.lock().unwrap().push(format!("origin={}", origin.to_str().unwrap()));
+                }
                 Ok(response)
             };
             let mut socket = tokio_tungstenite::accept_hdr_async(tcp, callback).await.unwrap();
@@ -674,6 +684,7 @@ mod tests {
             url: url.to_owned(),
             protocols: vec!["sidevoice".into(), "sidevoice.token.secret".into()],
             language: Some("es-ES".into()),
+            origin: Some("tauri://localhost".into()),
         }
     }
 
@@ -703,7 +714,10 @@ mod tests {
         links.open(1, key.clone(), request(&url), events).unwrap();
         assert_eq!(links.send(1, &key, "too early".into()), Err(NOT_OPEN), "a browser throws before open too");
         until(|| types(&told) == ["open"]).await;
-        assert_eq!(*offers.lock().unwrap(), ["sidevoice, sidevoice.token.secret", "lang=es-ES"]);
+        assert_eq!(
+            *offers.lock().unwrap(),
+            ["sidevoice, sidevoice.token.secret", "lang=es-ES", "origin=tauri://localhost"]
+        );
         for text in ["hello", "turn 1", "turn 2"] {
             links.send(1, &key, text.into()).unwrap();
         }
@@ -882,7 +896,7 @@ mod tests {
         });
         let (events, told) = recorder();
         let key = key();
-        let plain = LinkRequest { url, protocols: Vec::new(), language: None };
+        let plain = LinkRequest { url, protocols: Vec::new(), language: None, origin: None };
         links.open(1, key.clone(), plain, events).unwrap();
         until(|| types(&told).last().map(String::as_str) == Some("close")).await;
         assert_eq!(types(&told), ["open", "close"]);
