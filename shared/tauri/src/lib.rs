@@ -27,6 +27,7 @@ mod pages;
 mod pairings;
 pub mod platform;
 mod voice;
+mod web_failure;
 mod webview_log;
 
 use std::sync::Arc;

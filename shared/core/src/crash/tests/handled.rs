@@ -55,7 +55,7 @@ fn kinds(events: &[Handled]) -> Vec<&str> {
 }
 
 fn error_of(kind: &'static str) -> Handled {
-    Handled { kind, file: "desktop/tauri/src/x.rs".to_owned(), line: 7 }
+    Handled { kind, file: "desktop/tauri/src/x.rs".to_owned(), line: 7, count: None, detail: None }
 }
 
 fn names(dir: &Path) -> Vec<String> {
@@ -171,6 +171,8 @@ fn an_event_is_read_for_its_code_and_its_place_and_for_nothing_else() {
             // The callsite's, not what a field claims.
             file: "shared/core/src/crash/tests/handled.rs".to_owned(),
             line,
+            count: None,
+            detail: None,
         }]
     );
 }
@@ -753,4 +755,29 @@ fn a_reporter_that_cannot_send_watches_for_nothing_and_a_second_start_is_ignored
     assert_eq!(intake.codes().unwrap(), [A]);
     start_handling(intake, reporter, LIST.to_vec());
     assert_eq!(intake.codes().unwrap(), [A], "the first start stands");
+}
+
+#[test]
+fn a_count_and_a_closed_summary_travel_as_the_exception_value_and_a_summary_with_an_address_does_not() {
+    let dir = tempfile::tempdir().unwrap();
+    let (reporter, _) = open(dir.path());
+    let (events, _) = queued(&reporter, 16, || {
+        event!(target: "sidevoice_shared::x", Level::ERROR, error.type = A, report.count = 3_u64,
+            report.detail = "step=locate routes=loopback:timeout,public:http_status/503", "words canary words 7f3a");
+        event!(target: "sidevoice_shared::x", Level::ERROR, error.type = B, report.count = 1_u64,
+            report.detail = "routes=lan:192.168.1.5:timeout", "an address cannot ride along");
+        event!(target: "sidevoice_shared::x", Level::ERROR, error.type = C, report.detail = "sidevoice.example.com", "a host name");
+    });
+    assert_eq!(events[0].count, Some(3));
+    assert_eq!(events[0].detail.as_deref(), Some("step=locate routes=loopback:timeout,public:http_status/503"));
+    assert_eq!((events[1].count, events[1].detail.as_deref()), (Some(1), None));
+    assert_eq!(events[2].detail, None);
+    let value = serde_json::to_value(handled_event(&resource(), &events[0], MACHINE)).unwrap();
+    assert_eq!(
+        value["exception"]["values"][0]["value"],
+        "count=3 step=locate routes=loopback:timeout,public:http_status/503"
+    );
+    assert!(!value.to_string().contains("canary"));
+    let bare = serde_json::to_value(handled_event(&resource(), &events[2], MACHINE)).unwrap();
+    assert!(bare["exception"]["values"][0].get("value").is_none());
 }

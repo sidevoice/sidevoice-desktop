@@ -9,11 +9,12 @@
 //!   be one of the list the app gave [`report_handled_errors`](super::report_handled_errors) (built from its error enums), so a
 //!   value of any other kind, however well formed (an address, a host name, a word somebody typed, a dependency's code), is never
 //!   sent. An event without such a code is counted ([`unreported`]) and nothing else.
-//! - **What of an event.** The layer reads exactly one field of it, `error.type`, and only as a string; what it keeps is the matching
+//! - **What of an event.** The layer reads exactly three fields of it: `error.type`, only as a string, and the optional `report.count` (a number) and
+//!   `report.detail` (a short summary of lowercase words and digits that [`detail_ok`] checks, so no address or name fits); what it keeps is the matching
 //!   `&'static str` of the app's list, never a byte of the event's own text. The message and every other field value are never
 //!   looked at, so nothing can leak from them. The place is the callsite's own file and line, compiled into the binary, as a short
 //!   relative path or `unknown`. The sent event ([`event`]) is the release, the five tags of [`TAGS`](super::report::TAGS) and one
-//!   exception with that type and that one frame: no message, breadcrumb, extra, context, user or host name.
+//!   exception with that type and that one frame, whose value is at most the closed summary and count below: no other message, breadcrumb, extra, context, user or host name.
 //! - **How often.** One event per `error.type` per day (UTC) per install: the same type again that day is dropped. The day's list
 //!   lives in memory and in `handled-errors.json` beside the setting (read at start and written after a send; only codes of the
 //!   app's list are read back from it); a different day, a clock that went back or a file that says another day all mean a new
@@ -70,6 +71,21 @@ pub(super) struct Handled {
     pub kind: &'static str,
     pub file: String,
     pub line: u32,
+    /// How many times this type happened in this run (`report.count`), when the logger counted.
+    pub count: Option<u64>,
+    /// The closed-grammar summary the logger built (`report.detail`, [`detail_ok`]): route kinds and failure codes, never an
+    /// address or a name.
+    pub detail: Option<String>,
+}
+
+/// The longest summary an event may carry.
+const MAX_DETAIL: usize = 200;
+
+/// Whether `value` is a summary that may leave: lowercase words, digits and the separators `_ : , = /` and space. Nothing that
+/// can hold a host name, an address (no dot, no bracket), a path or a sentence of somebody's.
+pub(super) fn detail_ok(value: &str) -> bool {
+    (1..=MAX_DETAIL).contains(&value.len())
+        && value.bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b"_:,=/ ".contains(&b))
 }
 
 /// What joins the layer, which is made with the process's subscriber, to the sender, which starts with the app's reporter: the
@@ -144,6 +160,8 @@ fn handled(meta: &Metadata<'_>, own: &[String]) -> bool {
 struct ErrorType<'a> {
     codes: &'a [&'static str],
     found: Option<&'static str>,
+    count: Option<u64>,
+    detail: Option<String>,
 }
 
 impl Visit for ErrorType<'_> {
@@ -151,10 +169,19 @@ impl Visit for ErrorType<'_> {
     fn record_str(&mut self, field: &Field, value: &str) {
         if field.name() == "error.type" {
             self.found = self.codes.iter().copied().find(|code| *code == value);
+        } else if field.name() == "report.detail" && detail_ok(value) {
+            self.detail = Some(value.to_owned());
         }
     }
 
-    /// Every other field, and any other way of recording `error.type`, is not looked at.
+    /// `report.count`: how many times the logger saw this type.
+    fn record_u64(&mut self, field: &Field, value: u64) {
+        if field.name() == "report.count" {
+            self.count = Some(value);
+        }
+    }
+
+    /// Every other field, and any other way of recording `error.type`, `report.detail` or `report.count`, is not looked at.
     fn record_debug(&mut self, _: &Field, _: &dyn Debug) {}
 }
 
@@ -172,7 +199,7 @@ impl<S: Subscriber> Layer<S> for Queueing {
         }
         // Before the reporter has taken over the switch is not known: nothing is queued.
         let Some(source) = self.intake.source.get() else { return };
-        let mut field = ErrorType { codes: &source.codes, found: None };
+        let mut field = ErrorType { codes: &source.codes, found: None, count: None, detail: None };
         event.record(&mut field);
         let Some(kind) = field.found else {
             self.intake.unreported.fetch_add(1, Ordering::Relaxed);
@@ -188,6 +215,8 @@ impl<S: Subscriber> Layer<S> for Queueing {
             kind,
             file: relative(meta.file().unwrap_or("")),
             line: meta.line().unwrap_or(0),
+            count: field.count,
+            detail: field.detail,
         });
     }
 }
@@ -214,12 +243,24 @@ pub(super) fn event(resource: &Resource, error: &Handled, installation_id: &str)
         ),
         exception: Values::from(vec![Exception {
             ty: error.kind.to_owned(),
-            value: None,
+            value: summary(error),
             stacktrace: Stacktrace::from_frames_reversed(vec![frame]),
             ..Default::default()
         }]),
         ..Default::default()
     }
+}
+
+/// The exception's value: the logger's closed-grammar summary and its count, or nothing.
+fn summary(error: &Handled) -> Option<String> {
+    let mut parts = Vec::new();
+    if let Some(count) = error.count {
+        parts.push(format!("count={count}"));
+    }
+    if let Some(detail) = &error.detail {
+        parts.push(detail.clone());
+    }
+    (!parts.is_empty()).then(|| parts.join(" "))
 }
 
 /// The UTC day of `now`, as days since the Unix epoch (a clock before it is day 0).

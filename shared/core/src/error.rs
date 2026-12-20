@@ -19,11 +19,27 @@ pub enum SharedError {
     CrashSettingsUnreadable,
     #[error("a step of the crash reporter failed and was contained")]
     CrashReporterFailed,
+    #[error("a call ended because the room refused it")]
+    WebCallEndedRefused,
+    #[error("a call ended because the room was full")]
+    WebCallEndedRoomFull,
+    #[error("a call ended because its pairing was revoked")]
+    WebCallEndedPairingRevoked,
+    #[error("a call ended because its machine was unreachable")]
+    WebCallEndedUnreachable,
+    #[error("a call ended because joining failed")]
+    WebCallEndedJoinFailed,
+    #[error("a call ended because moving it to another machine failed")]
+    WebCallEndedMoveFailed,
+    #[error("a call ended for a reason the page could not name")]
+    WebCallEndedUnknown,
+    #[error("the page could not locate a machine")]
+    WebReachLocateFailed,
 }
 
 impl SharedError {
     /// Every variant: what [`SharedError::codes`] lists and the tests that hold the codes unique and well formed.
-    pub const ALL: [SharedError; 8] = [
+    pub const ALL: [SharedError; 16] = [
         SharedError::InvalidLogFilter,
         SharedError::NativeEngineFailed,
         SharedError::VoiceModelsHeld,
@@ -32,6 +48,14 @@ impl SharedError {
         SharedError::CrashSettingsNotKept,
         SharedError::CrashSettingsUnreadable,
         SharedError::CrashReporterFailed,
+        SharedError::WebCallEndedRefused,
+        SharedError::WebCallEndedRoomFull,
+        SharedError::WebCallEndedPairingRevoked,
+        SharedError::WebCallEndedUnreachable,
+        SharedError::WebCallEndedJoinFailed,
+        SharedError::WebCallEndedMoveFailed,
+        SharedError::WebCallEndedUnknown,
+        SharedError::WebReachLocateFailed,
     ];
 
     /// Every code this enum can give: the closed list of what the shared crate calls an error. A handled error is reported only
@@ -51,6 +75,14 @@ impl SharedError {
             SharedError::CrashSettingsNotKept => "shared.crash-settings-not-kept",
             SharedError::CrashSettingsUnreadable => "shared.crash-settings-unreadable",
             SharedError::CrashReporterFailed => "shared.crash-reporter-failed",
+            SharedError::WebCallEndedRefused => "shared.web-call-ended-refused",
+            SharedError::WebCallEndedRoomFull => "shared.web-call-ended-room-full",
+            SharedError::WebCallEndedPairingRevoked => "shared.web-call-ended-pairing-revoked",
+            SharedError::WebCallEndedUnreachable => "shared.web-call-ended-unreachable",
+            SharedError::WebCallEndedJoinFailed => "shared.web-call-ended-join-failed",
+            SharedError::WebCallEndedMoveFailed => "shared.web-call-ended-move-failed",
+            SharedError::WebCallEndedUnknown => "shared.web-call-ended-unknown",
+            SharedError::WebReachLocateFailed => "shared.web-reach-locate-failed",
         }
     }
 }
