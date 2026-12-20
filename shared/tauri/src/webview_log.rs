@@ -297,7 +297,7 @@ fn report(entry: &Entry) -> Option<Report> {
 }
 
 /// The line an entry makes, or `None` when it is not exactly what is allowed.
-#[cfg(test)]
+#[cfg_attr(not(test), allow(dead_code))]
 fn render(entry: Value) -> Option<Line> {
     render_entry(&serde_json::from_value(entry).ok()?)
 }
