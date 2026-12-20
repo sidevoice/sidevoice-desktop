@@ -71,8 +71,12 @@ struct Route {
 #[serde(tag = "kind", rename_all = "lowercase", deny_unknown_fields)]
 enum Item {
     String {},
-    Number { value: f64 },
-    Bool { value: bool },
+    Number {
+        value: f64,
+    },
+    Bool {
+        value: bool,
+    },
     Null {},
     Undefined {},
     Other {},
@@ -167,7 +171,9 @@ fn fingerprint(value: &str) -> &str {
 
 /// `[a-z0-9_]{1,32}`, else `invalid`: why a route failed.
 fn why(value: &str) -> &str {
-    if (1..=32).contains(&value.len()) && value.bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'_') {
+    if (1..=32).contains(&value.len())
+        && value.bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'_')
+    {
         value
     } else {
         "invalid"
@@ -231,7 +237,10 @@ fn item(item: &Item) -> String {
                 parts.push(format!("fp={}", fingerprint(fp)));
             }
             if let Some(routes) = routes {
-                parts.push(format!("routes=[{}]", routes.iter().take(MAX_ROUTES).map(route).collect::<Vec<_>>().join(",")));
+                parts.push(format!(
+                    "routes=[{}]",
+                    routes.iter().take(MAX_ROUTES).map(route).collect::<Vec<_>>().join(",")
+                ));
             }
             if let Some(at) = at {
                 parts.push(format!("at={}", frame(at)));
@@ -288,6 +297,7 @@ fn report(entry: &Entry) -> Option<Report> {
 }
 
 /// The line an entry makes, or `None` when it is not exactly what is allowed.
+#[cfg(test)]
 fn render(entry: Value) -> Option<Line> {
     render_entry(&serde_json::from_value(entry).ok()?)
 }
@@ -532,8 +542,18 @@ mod tests {
             { "kind": "object", "code": "app.reach.locate_failed", "step": "locate", "fp": "0a1b2c3d" }
         ] });
         let located = limiter.handle(now, locate).report.unwrap();
-        assert_eq!((located.0.error, located.0.detail.as_str(), located.1), (SharedError::WebReachLocateFailed, "step=locate", 1));
-        for code in ["call.ended.user", "call.ended.idle", "call.ended.forgotten", "call.ended.switch_machine", "app.reach.no_candidates", "core.refused"] {
+        assert_eq!(
+            (located.0.error, located.0.detail.as_str(), located.1),
+            (SharedError::WebReachLocateFailed, "step=locate", 1)
+        );
+        for code in [
+            "call.ended.user",
+            "call.ended.idle",
+            "call.ended.forgotten",
+            "call.ended.switch_machine",
+            "app.reach.no_candidates",
+            "core.refused",
+        ] {
             let entry = json!({ "level": "warn", "source": "console", "items": [{ "kind": "object", "code": code }] });
             assert!(limiter.handle(now, entry).report.is_none(), "{code}");
         }
