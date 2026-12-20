@@ -13,6 +13,9 @@ function item(i) {
   if (i.kind !== "object") return i.kind;
   const frame = (a) => `${a.file}:${a.line}${a.column === undefined ? "" : ":" + a.column}`;
   const parts = ["name", "code", "key"].filter((f) => i[f]).map((f) => `${f}=${i[f]}`);
+  if (i.step) parts.push(`step=${i.step}`);
+  if (i.fp) parts.push(`fp=${i.fp}`);
+  if (i.routes) parts.push(`routes=[${i.routes.map((r) => `${r.kind}${r.addr ? "@" + r.addr : ""}=${r.why}${r.status ? "/" + r.status : ""}`).join(",")}]`);
   if (i.at) parts.push(`at=${frame(i.at)}`);
   return parts.length ? `{${parts.join(" ")}}` : "[object]";
 }
@@ -115,4 +118,28 @@ test("only a line shaped like a frame is read as one", () => {
   assert.equal(calls[0].message, "console.error: {at=app.js:3:4}");
   assert.equal(calls[1].message, "console.error: {at=main.js:7:8}");
   assert.equal(calls[2].message, "console.error: [object]");
+});
+
+test("a failure carries its step, machine and routes by closed fields, and a public host or a name never leaves", () => {
+  const { win, calls } = setup();
+  win.console.warn("A machine could not be located.", {
+    code: "app.reach.locate_failed",
+    step: "locate",
+    fp: "0a1b2c3d",
+    routes: [
+      { kind: "loopback", why: "timeout", addr: "127.0.0.1:18779" },
+      { kind: "lan", why: "refused", addr: "192.168.1.20:8443" },
+      { kind: "lan", why: "timeout", addr: "ana-macbook.local:8443" },
+      { kind: "public", why: "http_status", status: 503, addr: "sidevoice.example.com" },
+      { kind: "elsewhere", why: "timeout" },
+      { kind: "public", why: "canary words" },
+    ],
+  });
+  assert.equal(
+    calls[0].message,
+    "console.warn: [string] {code=app.reach.locate_failed step=locate fp=0a1b2c3d routes=[loopback@127.0.0.1:18779=timeout,lan@192.168.1.20:8443=refused,lan=timeout,public=http_status/503]}",
+  );
+  win.console.warn({ code: "call.ended.move_failed", step: "canary words", fp: "Canary", routes: "canary" });
+  assert.equal(calls[1].message, "console.warn: {code=call.ended.move_failed}");
+  for (const call of calls) assert.ok(!/canary|example|macbook|ana-/.test(call.message), call.message);
 });
