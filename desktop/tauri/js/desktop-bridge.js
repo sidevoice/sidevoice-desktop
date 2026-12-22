@@ -524,6 +524,12 @@
       "hold-start": (request, state, actions) => typeof actions.holdStart === "function" && (actions.holdStart(), true),
       "hold-end": (request, state, actions) => typeof actions.holdEnd === "function" && (actions.holdEnd(), true),
       "one-turn": (request, state, actions) => typeof actions.oneTurn === "function" && (actions.oneTurn(), true),
+      // A message's listen again, from the transcript's own window: the room says that reply again.
+      "replay-reply": (request, state, actions) => {
+        if (typeof request.segment !== "string" || typeof actions.replayReply !== "function") return false;
+        Promise.resolve(actions.replayReply(request.segment)).catch(() => {});
+        return true;
+      },
       // The tray's Settings: the room's Settings as it was left (the app brings the room in front).
       "show-settings": () => {
         if (!win.sidevoiceUI || typeof win.sidevoiceUI.openSettings !== "function") return false;

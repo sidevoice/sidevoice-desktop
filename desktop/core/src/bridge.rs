@@ -279,6 +279,10 @@ pub enum Command {
     ShowSettings,
     /// Takes back the person's turn while it is recorded or transcribed (`sidevoiceActions.cancelInput`).
     CancelInput,
+    /// Plays a reply again, by its history `segment` (`sidevoiceActions.replayReply`): a message's listen-again button.
+    ReplayReply {
+        segment: String,
+    },
     /// The idle warning's Keep: a sign of the person, so the call stays on (`sidevoiceActions.keepVoiceOn`).
     KeepAlive,
     /// The global hold to talk goes down (`sidevoiceActions.holdStart`): the page's Space hold, not let go of when it loses focus.
@@ -297,10 +301,10 @@ pub enum DeviceKind {
 }
 
 impl Command {
-    /// Whether the transcript's own window may run this command (by its name): taking back the person's turn from its pill.
-    /// Its × (`toggle-transcript`) is the app's own and never a `Command`.
+    /// Whether the transcript's own window may run this command (by its name): taking back the person's turn from its pill,
+    /// and playing a reply again from its message. Its × (`toggle-transcript`) is the app's own and never a `Command`.
     pub fn from_transcript_window(name: &str) -> bool {
-        name == Command::CancelInput.name()
+        ["cancel-input", "replay-reply"].contains(&name)
     }
 
     pub fn name(&self) -> &'static str {
@@ -313,6 +317,7 @@ impl Command {
             Command::OpenSettings => "open-settings",
             Command::ShowSettings => "show-settings",
             Command::CancelInput => "cancel-input",
+            Command::ReplayReply { .. } => "replay-reply",
             Command::KeepAlive => "keep-alive",
             Command::HoldStart => "hold-start",
             Command::HoldEnd => "hold-end",
@@ -768,6 +773,9 @@ mod tests {
         assert_eq!(parse(r#"{"command":"show-settings"}"#).unwrap(), Command::ShowSettings);
         assert_eq!(parse(r#"{"command":"cancel-input"}"#).unwrap().name(), "cancel-input");
         assert!(Command::from_transcript_window("cancel-input"));
+        let replay = parse(r#"{"command":"replay-reply","segment":"h-1"}"#).unwrap();
+        assert_eq!(replay, Command::ReplayReply { segment: "h-1".into() });
+        assert!(Command::from_transcript_window(replay.name()));
         assert!(!Command::from_transcript_window("hang-up"));
         assert!(!Command::from_transcript_window("toggle-mute"));
         assert_eq!(parse(r#"{"command":"keep-alive"}"#).unwrap(), Command::KeepAlive);
