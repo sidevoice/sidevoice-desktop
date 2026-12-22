@@ -1,5 +1,24 @@
 # Changelog
 
+## [0.9.0](https://github.com/sidevoice/sidevoice-desktop/compare/v0.8.0...v0.9.0) (2026-12-22)
+
+
+### Features
+
+* **card:** relay the agent's name and logo to the call controls card ([#570](https://github.com/sidevoice/sidevoice-desktop/issues/570)) ([d8ff4fa](https://github.com/sidevoice/sidevoice-desktop/commit/d8ff4fae4405c605474c985cb0ba5c7de8956a4e))
+
+
+### Bug Fixes
+
+* **call-controls:** let the transcript window run cancel-input ([#568](https://github.com/sidevoice/sidevoice-desktop/issues/568)) ([73756c6](https://github.com/sidevoice/sidevoice-desktop/commit/73756c63a3cf95626713ae181481c0a85528847c))
+* **call:** send the page's Origin on the native call link ([#573](https://github.com/sidevoice/sidevoice-desktop/issues/573)) ([93af0dd](https://github.com/sidevoice/sidevoice-desktop/commit/93af0dd8a1a9afb03e952bb7ad804b0cf5e9901c))
+* **deps:** web 0.39.0 ([#571](https://github.com/sidevoice/sidevoice-desktop/issues/571)) ([97807c8](https://github.com/sidevoice/sidevoice-desktop/commit/97807c826ac9bdcec90ba97c0382bf3e34c103b3))
+* **deps:** web 0.40.0 ([#575](https://github.com/sidevoice/sidevoice-desktop/issues/575)) ([5b092ca](https://github.com/sidevoice/sidevoice-desktop/commit/5b092cadc7473109889dfe45919c3e783bc206e6))
+* **deps:** web 0.40.1 ([#577](https://github.com/sidevoice/sidevoice-desktop/issues/577)) ([52354ae](https://github.com/sidevoice/sidevoice-desktop/commit/52354ae5124b2c4e377f603125a7e8d0db330d3b))
+* **log:** write a failed call's step, machine and routes, and report them as handled errors ([#574](https://github.com/sidevoice/sidevoice-desktop/issues/574)) ([3d633ef](https://github.com/sidevoice/sidevoice-desktop/commit/3d633ef9795ab50693714627d7cd73593a5343e3))
+* **test:** keep the media provider chunk in its own scope ([#572](https://github.com/sidevoice/sidevoice-desktop/issues/572)) ([48c3139](https://github.com/sidevoice/sidevoice-desktop/commit/48c3139f1d015928e8d831a9a53403b4d0c7a703))
+* **transcript:** play a reply again from the transcript window ([#576](https://github.com/sidevoice/sidevoice-desktop/issues/576)) ([e24472b](https://github.com/sidevoice/sidevoice-desktop/commit/e24472b8e362df831d81c1fb8552e45552d99666))
+
 ## [0.8.0](https://github.com/sidevoice/sidevoice-desktop/compare/v0.7.0...v0.8.0) (2026-12-10)
 
 
