@@ -242,7 +242,8 @@ window.__sidevoiceHost.run({ command: "select-participant", threadId: "…" })  
 window.__sidevoiceHost.run({ command: "select-audio-device", kind: "input", id: "…" })  // card
 window.__sidevoiceHost.run({ command: "open-settings" })    // card (the app brings the room in front first)
 window.__sidevoiceHost.run({ command: "show-settings" })    // tray (the app brings the room in front first)
-window.__sidevoiceHost.run({ command: "cancel-input" })     // card
+window.__sidevoiceHost.run({ command: "cancel-input" })     // card, transcript window
+window.__sidevoiceHost.run({ command: "replay-reply", segment: "…" })  // transcript window
 window.__sidevoiceHost.run({ command: "keep-alive" })       // card
 window.__sidevoiceHost.run({ command: "hold-start" })       // global hold to talk, down
 window.__sidevoiceHost.run({ command: "hold-end" })         // global hold to talk, let go (by the key, or the app's safety net)
@@ -266,6 +267,7 @@ Evaluated by the app with `webview.eval` (works with the window hidden); the com
 - `open-settings` → `sidevoiceUI.openSettings("floating-card")`: the room's Settings at its Floating card section.
 - `show-settings` → `sidevoiceUI.openSettings()`: the room's Settings, in the section it was left at.
 - `cancel-input` → `sidevoiceActions.cancelInput()`: the room's "Cancel sending", taking the person's turn back.
+- `replay-reply` → `sidevoiceActions.replayReply(segment)`: a message's listen again, that reply said again.
 - `keep-alive` → `sidevoiceActions.keepVoiceOn()`: the idle warning's Keep on the card, a sign of the person that keeps
   the call on.
 - `hold-start` → `sidevoiceActions.holdStart()`, `hold-end` → `holdEnd()` and `one-turn` → `oneTurn()`: the global shortcuts' hold to talk

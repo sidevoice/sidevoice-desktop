@@ -806,8 +806,8 @@ pub fn call_controls_cursor(app: AppHandle, webview: Webview, hand: bool) -> Res
 }
 
 /// One of the card's commands: "open-app", "hide", "dismiss" and "toggle-transcript" are the app's, "open-settings" brings the
-/// room in front first, the rest are carried to the room page. The transcript's window runs only "toggle-transcript" (its ×) and
-/// "cancel-input" (its pill's cancel, `Command::from_transcript_window`).
+/// room in front first, the rest are carried to the room page. The transcript's window runs only "toggle-transcript" (its ×),
+/// "cancel-input" (its pill's cancel) and "replay-reply" (a message's listen again): `Command::from_transcript_window`.
 #[tauri::command]
 pub fn call_controls_run(app: AppHandle, webview: Webview, command: serde_json::Value) -> Result<(), String> {
     let label = from_seam_window(&webview)?;

@@ -1915,16 +1915,19 @@ test("the card's gear opens the room's Settings at the floating card, the tray's
   const did = [];
   const store = fakeStore({ call: { joined: true }, mic: { enabled: true } });
   win.sidevoiceUI = { store, openSettings: (section) => did.push("settings " + section) };
-  win.sidevoiceActions = { toggleMic() {}, toggleCall: async () => {}, cancelInput: async () => did.push("cancel"), keepVoiceOn: () => did.push("keep") };
+  win.sidevoiceActions = { toggleMic() {}, toggleCall: async () => {}, cancelInput: async () => did.push("cancel"), keepVoiceOn: () => did.push("keep"),
+    replayReply: async (segment) => did.push("replay " + segment) };
   const api = install(win, ORIGIN);
   assert.equal(api.run({ command: "open-settings" }), true);
   assert.equal(api.run({ command: "show-settings" }), true, "the tray's, with no section");
   assert.equal(api.run({ command: "cancel-input" }), true);
   assert.equal(api.run({ command: "keep-alive" }), true, "the idle warning's Keep");
+  assert.equal(api.run({ command: "replay-reply", segment: "h-1" }), true, "a message's listen again");
+  assert.equal(api.run({ command: "replay-reply" }), false, "no reply named");
   delete win.sidevoiceUI.openSettings;
   assert.equal(api.run({ command: "open-settings" }), false, "a room without it");
   assert.equal(api.run({ command: "show-settings" }), false, "a room without it");
-  assert.deepEqual(did, ["settings floating-card", "settings undefined", "cancel", "keep"]);
+  assert.deepEqual(did, ["settings floating-card", "settings undefined", "cancel", "keep", "replay h-1"]);
 });
 
 // ---- host.debug: the developer options of a nightly or a dev build (docs/BRIDGE.md) ----
