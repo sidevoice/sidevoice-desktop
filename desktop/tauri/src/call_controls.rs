@@ -529,16 +529,21 @@ fn stage_seen_by_page(app: &AppHandle, shown: bool, rect: Option<CardBox>) {
     }
 }
 
-/// The microphone's level from the room window, for the card's wave.
+/// The microphone's level from the room window, for your voice's bars in the card and in the transcript's window: each
+/// while it is shown.
 pub fn level(app: &AppHandle, level: u8) {
     let Some(card) = card(app) else { return };
-    let shown = {
+    let (card_shown, transcript_shown) = {
         let mut inner = card.0.lock().unwrap();
         inner.level = level;
-        inner.shown
+        (inner.shown, inner.transcript.shown)
     };
-    if shown {
-        push(app, serde_json::json!({ "level": level }));
+    let patch = serde_json::json!({ "level": level });
+    if transcript_shown {
+        push_to(app, transcript::LABEL, &patch);
+    }
+    if card_shown {
+        push(app, patch);
     }
 }
 
