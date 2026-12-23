@@ -25,7 +25,7 @@ enum VoiceGlyphs: CaseIterable {
     case mic
 
     /// The form in use.
-    static var current = VoiceGlyphs.mic
+    static var current = VoiceGlyphs.bars
 
     var listening: LineGlyph { self == .bars ? .listeningBars : .listeningMic }
     var transcribing: LineGlyph { self == .bars ? .transcribingBars : .transcribingMic }
