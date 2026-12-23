@@ -216,7 +216,7 @@ every navigation of the room window.
 window.__TAURI_INTERNALS__.invoke("plugin:sidevoice-shared-tauri|bridge_level", { level })   // 0–100, during a call, at most every 80 ms
 ```
 
-The microphone's level for the card's wave: only during a call, only when it changes (a drop to 0 always goes).
+The microphone's level for your voice's bars in the card and in the transcript's window: only during a call, only when it changes (a drop to 0 always goes).
 
 ```js
 window.__TAURI_INTERNALS__.invoke("plugin:sidevoice-shared-tauri|bridge_playback", { level, threadId })   // 0–1, during a call, at most every 40 ms
