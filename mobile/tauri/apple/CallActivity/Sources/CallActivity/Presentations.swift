@@ -310,13 +310,13 @@ struct VoicePill: View {
     var body: some View {
         HStack(spacing: 9) {
             if state.phase == .transcribing {
-                LineIcon(glyph: VoiceGlyphs.current.transcribing, height: 18).foregroundStyle(Ink.voice(dark: false))
+                LineIcon(glyph: .transcribing, height: 18).foregroundStyle(Ink.voice(dark: false))
                 Text(state.words.state)
                     .font(DMSans.font(14, 600))
                     .lineLimit(1)
                     .fixedSize()
             } else {
-                LineIcon(glyph: VoiceGlyphs.current.pill, height: 23).foregroundStyle(Ink.voice(dark: false))
+                LineIcon(glyph: .listening, height: 23).foregroundStyle(Ink.voice(dark: false))
                     .named(state.words.state)
             }
             ActionButton(action: .cancelSend, enabled: state.canCancelSend) {

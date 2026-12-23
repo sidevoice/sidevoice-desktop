@@ -17,22 +17,6 @@ struct LineGlyph: Equatable {
     }
 }
 
-/// How the person's turn is drawn, the same form as the app's own pill.
-enum VoiceGlyphs: CaseIterable {
-    /// Five bars that lie down as lines of text.
-    case bars
-    /// A microphone with a fine wave that gathers into words.
-    case mic
-
-    /// The form in use.
-    static var current = VoiceGlyphs.bars
-
-    var listening: LineGlyph { self == .bars ? .listeningBars : .listeningMic }
-    var transcribing: LineGlyph { self == .bars ? .transcribingBars : .transcribingMic }
-    /// Listening, in your pill: the microphone has room for its whole wave there.
-    var pill: LineGlyph { self == .bars ? .listeningBars : .waveMic }
-}
-
 /// What says that the agent is working.
 enum WorkGlyph: CaseIterable {
     case agent, hammer, terminal
@@ -54,8 +38,8 @@ extension LineGlyph {
     /// offline).
     static func of(_ phase: CallState.Phase) -> LineGlyph? {
         switch phase {
-        case .listening: return VoiceGlyphs.current.listening
-        case .transcribing: return VoiceGlyphs.current.transcribing
+        case .listening: return .listening
+        case .transcribing: return .transcribing
         case .working: return WorkGlyph.current.glyph
         case .speaking: return .speaking
         case .idle, .said, .holding, .offline: return nil
@@ -63,34 +47,13 @@ extension LineGlyph {
     }
 
     /// You are being heard, five bars: the tallest in the middle, the same on both sides.
-    static let listeningBars = LineGlyph(
+    static let listening = LineGlyph(
         24, 24, stroke: 2.4,
         "M2.4,9.2L2.4,14.8M7.2,6.2L7.2,17.8M12,3.2L12,20.8M16.8,6.2L16.8,17.8M21.6,9.2L21.6,14.8")
     /// The same five bars, turned a quarter and left-aligned: lines of text.
-    static let transcribingBars = LineGlyph(
+    static let transcribing = LineGlyph(
         24, 24, stroke: 2.4,
         "M2.4,3.6L21.6,3.6M2.4,7.8L16.8,7.8M2.4,12L21.6,12M2.4,16.2L19.2,16.2M2.4,20.4L12.8,20.4")
-    /// You are being heard, a microphone and a fine wave.
-    static let listeningMic = LineGlyph(
-        30, 24, stroke: 1.7,
-        "M7.12,3.83C5.7,3.83 4.54,4.99 4.54,6.41L4.54,11.57C4.54,12.99 5.7,14.15 7.12,14.15"
-            + "C8.54,14.15 9.7,12.99 9.7,11.57L9.7,6.41C9.7,4.99 8.54,3.83 7.12,3.83ZM1.1,10.71L1.1,11.57"
-            + "C1.1,14.89 3.8,17.59 7.12,17.59C10.44,17.59 13.14,14.89 13.14,11.57L13.14,10.71M7.12,17.59"
-            + "L7.12,20.17M17,10L17,14M20,7L20,17M23,4L23,20M26,7.5L26,16.5M29,10L29,14")
-    /// The fine lines gathered into rows of words.
-    static let transcribingMic = LineGlyph(
-        30, 24, stroke: 1.7,
-        "M1,5.5L9.5,5.5M12.6,5.5L17.9,5.5M21,5.5L29,5.5M1,12L6.3,12M9.4,12L20.4,12M23.5,12L29,12M1,18.5"
-            + "L10,18.5M13.1,18.5L19.6,18.5")
-    /// `listeningMic` at the pill's own length: the microphone and its sixteen lines.
-    static let waveMic = LineGlyph(
-        78, 26, stroke: 1.8,
-        "M6.5,5.4C5.17,5.4 4.1,6.47 4.1,7.8L4.1,12.6C4.1,13.93 5.17,15 6.5,15C7.83,15 8.9,13.93 8.9,12.6"
-            + "L8.9,7.8C8.9,6.47 7.83,5.4 6.5,5.4ZM0.9,11.8L0.9,12.6C0.9,15.69 3.41,18.2 6.5,18.2"
-            + "C9.59,18.2 12.1,15.69 12.1,12.6L12.1,11.8M6.5,18.2L6.5,20.6M20.5,11.5L20.5,14.5M24.25,10"
-            + "L24.25,16M28,8L28,18M31.75,5.5L31.75,20.5M35.5,7.5L35.5,18.5M39.25,10L39.25,16M43,8.5L43,17.5"
-            + "M46.75,5L46.75,21M50.5,3L50.5,23M54.25,6L54.25,20M58,9L58,17M61.75,7L61.75,19M65.5,4.5L65.5,21.5"
-            + "M69.25,7.5L69.25,18.5M73,10L73,16M76.75,11.5L76.75,14.5")
     /// The agent speaks: a loudspeaker.
     static let speaking = LineGlyph(
         24, 24, stroke: 1.8,

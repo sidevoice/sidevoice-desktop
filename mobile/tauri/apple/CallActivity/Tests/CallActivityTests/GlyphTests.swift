@@ -10,14 +10,11 @@ import XCTest
 final class GlyphTests: XCTestCase {
     /// Android's drawable of each icon it draws.
     static let drawables: [String: LineGlyph] = [
-        "listening_bars": .listeningBars, "listening_mic": .listeningMic,
-        "transcribing_bars": .transcribingBars, "transcribing_mic": .transcribingMic,
-        "speaking": .speaking,
+        "listening": .listening, "transcribing": .transcribing, "speaking": .speaking,
         "working_agent": .workingAgent, "working_hammer": .workingHammer, "working_terminal": .workingTerminal,
     ]
 
     override func tearDown() {
-        VoiceGlyphs.current = .bars
         WorkGlyph.current = .hammer
     }
 
@@ -35,7 +32,7 @@ final class GlyphTests: XCTestCase {
     }
 
     func testEveryIconIsWholeAndCentredInItsBox() {
-        for (name, glyph) in Self.drawables.merging(["wave_mic": .waveMic], uniquingKeysWith: { a, _ in a }) {
+        for (name, glyph) in Self.drawables {
             let box = CGRect(origin: .zero, size: glyph.box)
             let drawn = LineShape(glyph: glyph).path(in: box)
                 .strokedPath(StrokeStyle(lineWidth: glyph.stroke, lineCap: .round, lineJoin: .round)).boundingRect
@@ -45,18 +42,9 @@ final class GlyphTests: XCTestCase {
         }
     }
 
-    /// Both forms of the person's turn, and the three of working, in every presentation.
+    /// The three forms of working in every presentation, and every icon by itself.
     func testEveryForm() throws {
         let renders = RenderTests()
-        for form in VoiceGlyphs.allCases {
-            VoiceGlyphs.current = form
-            for phase in [CallState.Phase.listening, .transcribing] {
-                for micOff in [false, true] {
-                    let name = "\(phase.rawValue)\(micOff ? "-mic-off" : "")-form-\(form)"
-                    try renders.sheet(RenderTests.sample(phase, micOff: micOff), name: name)
-                }
-            }
-        }
         for form in WorkGlyph.allCases {
             WorkGlyph.current = form
             try renders.sheet(RenderTests.sample(.working), name: "working-form-\(form)")
