@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The agent at work: a laptop with its two eyes on the screen. The state line's icon, 16 dp tall, tinted with the tone's ink (CallCardViews); the path is the
+     Live Activity's (LineGlyph.swift). -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="16dp" android:height="16dp"
+    android:viewportWidth="24" android:viewportHeight="24">
+    <path android:strokeColor="#FFFFFFFF" android:strokeWidth="1.8" android:strokeLineCap="round" android:strokeLineJoin="round"
+        android:pathData="M3.2,15.6L3.2,6.8C3.2,5.7 4.1,4.8 5.2,4.8L18.8,4.8C19.9,4.8 20.8,5.7 20.8,6.8L20.8,15.6M1.4,19.2L22.6,19.2M9,9.2L9,11.4M15,9.2L15,11.4" />
+</vector>

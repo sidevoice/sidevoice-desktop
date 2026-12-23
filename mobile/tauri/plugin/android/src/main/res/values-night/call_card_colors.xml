@@ -7,13 +7,8 @@
     <color name="call_card_button">#21FFFFFF</color>
     <color name="call_card_badge_ring">#FF1E1E22</color>
     <color name="call_card_tile">#FF2F2741</color>
-    <!-- Scheme E, dark: 50 % (ink) and 55 % (fill) of each tone on white. -->
-    <color name="call_card_listen_ink">#FF97DBBE</color>
-    <color name="call_card_listen">#FF8DD7B7</color>
-    <color name="call_card_speak_ink">#FF9EC5FE</color>
-    <color name="call_card_speak">#FF94BFFE</color>
-    <color name="call_card_work_ink">#FFB5A7EC</color>
-    <color name="call_card_work">#FFAE9EEA</color>
+    <!-- The web's accent, dark; the others 50 % (ink) and 55 % (fill) of each tone on white. -->
+    <color name="call_card_person">#FFB9A8F5</color>
     <color name="call_card_warn_ink">#FFF0D497</color>
     <color name="call_card_warn">#FFEECF8C</color>
     <color name="call_card_idle_ink">#FFDCD9E2</color>

@@ -33,14 +33,13 @@ internal data class CallCard(
         SPEAKING("speaking"), HOLDING("holding"), OFFLINE("offline");
 
         /**
-         * The phase's tone, scheme E (the operator's, 2026-11-05): listening, transcribing and your words green, speaking
-         * blue, working violet, can't receive amber, idle and offline greys.
+         * The phase's tone, the app's: the person (listening, transcribing, your words) violet, the agent (working,
+         * speaking) the text's black or white; can't receive amber, idle and offline greys.
          */
         val tone: Tone
             get() = when (this) {
-                LISTENING, TRANSCRIBING, SAID -> Tone.LISTEN
-                SPEAKING -> Tone.SPEAK
-                WORKING -> Tone.WORK
+                LISTENING, TRANSCRIBING, SAID -> Tone.PERSON
+                WORKING, SPEAKING -> Tone.AGENT
                 HOLDING -> Tone.WARN
                 IDLE -> Tone.IDLE
                 OFFLINE -> Tone.OFFLINE
@@ -51,7 +50,7 @@ internal data class CallCard(
         }
     }
 
-    enum class Tone { LISTEN, SPEAK, WORK, WARN, IDLE, OFFLINE }
+    enum class Tone { PERSON, AGENT, WARN, IDLE, OFFLINE }
 
     /** A creature's still: its PNG, [file] in the stills folder, and how much of it the body takes ([k], 1 by default). */
     data class Still(val file: String, val k: Double = 1.0)

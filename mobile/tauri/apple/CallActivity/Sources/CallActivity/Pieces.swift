@@ -2,7 +2,7 @@ import SwiftUI
 import UIKit
 import os
 
-// The pieces the presentations share: the creature in its slots, the state's glyphs, your voice's bars, the stack.
+// The pieces the presentations share: the creature in its slots, the state's glyphs, the stack.
 
 /// A creature's still from the stills folder. One that has not arrived (not named, not kept, no App Group, does not decode)
 /// is never an empty slot (D-LA-STILL-FALLBACK): the Sidevoice mark, white, on the slot's own ground. `overflow` lets a
@@ -241,7 +241,7 @@ enum CallLinks {
     static let conversations = URL(string: "sidevoice://conversations")!
 }
 
-/// The state's dot (8 pt, the tone's fill) and its line, in the tone's ink; while working, " · 1:42", a system timer
+/// The state's icon (16 pt, the tone's ink; a dot, 8 pt, for a state with none) and its line, in the tone's ink; while working, " · 1:42", a system timer
 /// since the working phase began (no other state shows a time).
 @available(iOS 16.1, *)
 struct StateLine: View {
@@ -253,10 +253,16 @@ struct StateLine: View {
     var body: some View {
         let tone = Tone.of(state.phase, dark: dark)
         HStack(spacing: 6) {
-            Circle().fill(tone.fill).frame(width: 8, height: 8)
+            if let glyph = LineGlyph.of(state.phase) {
+                LineIcon(glyph: glyph, height: 16).foregroundStyle(tone.ink)
+            } else {
+                Circle().fill(tone.fill).frame(width: 8, height: 8)
+            }
             label(tone)
                 .font(DMSans.font(size, 650))
                 .foregroundStyle(tone.ink)
+                // "Transcribiendo…" beside cancel send: a little smaller before it is cut.
+                .minimumScaleFactor(0.8)
                 .line(lineHeight)
         }
     }
@@ -271,140 +277,25 @@ struct StateLine: View {
     }
 }
 
-/// The compact island's state glyph, 20 pt in the tone (none while idle), with its entrance (≤ 2 s, then still; never on
-/// Always-On; HANDOVER §5).
+/// The state's icon in its tone, `size` tall: the line family's (`LineGlyph`), a slashed tray while it can't receive, a
+/// slashed circle while offline; none while idle or for your words. It does not move.
 @available(iOS 16.1, *)
 struct StateGlyph: View {
     var phase: CallState.Phase
     var size: CGFloat = 20
 
     var body: some View {
-        let tone = Tone.of(phase, dark: true)
         Group {
-            switch phase {
-            case .idle:
-                EmptyView()
-            case .listening:
-                // The mic (scheme E): you are talking.
-                symbol("mic.fill", effect: .pulse)
-            case .transcribing:
-                // The bars, at full tone, breathing while the words are transcribed (operator, 2026-11-05).
-                GlyphBars(breathe: true).frame(width: size, height: size).foregroundStyle(Ink.voice(dark: true))
-            case .said:
-                GlyphBars().frame(width: size, height: size).foregroundStyle(Ink.voice(dark: true))
-            case .working:
-                symbol("ellipsis", effect: .bounce)
-            case .speaking:
-                symbol("speaker.wave.2.fill", effect: .pulse)
-            case .holding:
-                // A slashed tray (operator, 2026-11-05): SF Symbols has none, so the tray with a slash drawn over it.
+            if let glyph = LineGlyph.of(phase) {
+                LineIcon(glyph: glyph, height: size)
+            } else if phase == .holding {
                 TraySlash(size: size)
-                    .transition(.opacity.combined(with: .scale(scale: 0.6, anchor: .bottom)).animation(.easeOut(duration: 0.5)))
-            case .offline:
-                symbol("circle.slash", effect: .fade)
+            } else if phase == .offline {
+                Image(systemName: "circle.slash").font(.system(size: size * 0.8, weight: .medium))
+                    .frame(width: size, height: size)
             }
         }
-        .foregroundStyle(tone.ink)
-    }
-
-    enum Entrance { case bounce, pulse, fade }
-
-    private func symbol(_ name: String, effect: Entrance) -> some View {
-        SymbolEntrance(name: name, effect: effect, size: size)
-    }
-}
-
-/// A symbol with its entrance: it plays once when the symbol appears (the dots bounce three times, the speaker's waves
-/// pulse, the pause and the slash fade and grow in). A `symbolEffect(value:)` on a symbol that exists only in its phase
-/// never sees the value change, so the entrance starts from the symbol's own appearance.
-@available(iOS 16.1, *)
-struct SymbolEntrance: View {
-    var name: String
-    var effect: StateGlyph.Entrance
-    var size: CGFloat
-    @State private var played = false
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @Environment(\.isLuminanceReduced) private var reduced
-
-    var body: some View {
-        let image = Image(systemName: name).font(.system(size: size * 0.8, weight: .bold))
-            .frame(width: size, height: size)
-        if reduceMotion || reduced {
-            image
-        } else if #available(iOS 17.0, *) {
-            switch effect {
-            case .bounce:
-                image.symbolEffect(.bounce.byLayer, options: .repeat(3), value: played).onAppear { played = true }
-            case .pulse:
-                image.symbolEffect(.pulse.byLayer, options: .repeat(1), value: played).onAppear { played = true }
-            case .fade:
-                // A transition, not a state: a snapshot that never runs `onAppear` still draws the glyph.
-                image.transition(.opacity.combined(with: .scale(scale: 0.6, anchor: .bottom)).animation(.easeOut(duration: 0.5)))
-            }
-        } else {
-            image
-        }
-    }
-}
-
-/// Your voice's bars in the compact island (five; a stand-in for the app's): 2.4 wide at x 2.5 / 6.6 / 10.7 / 14.8 / 18.9 of
-/// a 24 box, 7 / 12 / 16 / 11 / 7 tall, centred; still, since a Live Activity cannot follow the voice. They grow from
-/// their bottom when they appear; always at full tone.
-@available(iOS 16.1, *)
-struct GlyphBars: View {
-    /// Transcribing: the bars fade to 35 % and back, twice, as they appear. A Live Activity's animations end within about
-    /// 2 s, so this is the slow blink the operator asked for, as long as the system lets it last.
-    var breathe = false
-    @State private var appeared = false
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @Environment(\.isLuminanceReduced) private var reduced
-    static let heights: [CGFloat] = [7, 12, 16, 11, 7]
-
-    @ViewBuilder var body: some View {
-        if #available(iOS 17.0, *), breathe, !reduceMotion, !reduced {
-            bars
-                .keyframeAnimator(initialValue: 1.0, trigger: appeared) { content, opacity in
-                    content.opacity(opacity)
-                } keyframes: { _ in
-                    CubicKeyframe(0.35, duration: 0.5)
-                    CubicKeyframe(1, duration: 0.5)
-                    CubicKeyframe(0.35, duration: 0.5)
-                    CubicKeyframe(1, duration: 0.5)
-                }
-                .onAppear { appeared = true }
-        } else {
-            bars
-        }
-    }
-
-    private var bars: some View {
-        GeometryReader { box in
-            let scale = box.size.width / 24
-            ZStack(alignment: .topLeading) {
-                ForEach(0..<Self.heights.count, id: \.self) { index in
-                    let height = Self.heights[index]
-                    Capsule()
-                        .frame(width: 2.4 * scale, height: height * scale)
-                        .offset(x: (2.5 + 4.1 * CGFloat(index)) * scale, y: (12 - height / 2) * scale)
-                        // The bar's own bottom, in the frame it has before the offset moves it.
-                        .transition(reduceMotion || reduced ? .identity : .modifier(
-                            active: Stretch(y: 0.25, anchor: UnitPoint(x: 0.5, y: (12 + height / 2) / height)),
-                            identity: Stretch(y: 1, anchor: .center))
-                            .animation(.spring(response: 0.5, dampingFraction: 0.6).delay(0.08 * Double(index))))
-                }
-            }
-        }
-    }
-}
-
-/// A vertical-only stretch: the bars rise, their width stays.
-@available(iOS 16.1, *)
-struct Stretch: ViewModifier {
-    var y: CGFloat
-    var anchor: UnitPoint
-
-    func body(content: Content) -> some View {
-        content.scaleEffect(x: 1, y: y, anchor: anchor)
+        .foregroundStyle(Tone.of(phase, dark: true).ink)
     }
 }
 
@@ -421,7 +312,7 @@ struct TraySlash: View {
         }
         ZStack {
             Image(systemName: "tray")
-                .font(.system(size: size * 0.8, weight: .bold))
+                .font(.system(size: size * 0.8, weight: .medium))
                 .frame(width: size, height: size)
                 .mask {
                     ZStack {
@@ -430,7 +321,7 @@ struct TraySlash: View {
                     }
                     .compositingGroup()
                 }
-            slash.stroke(style: StrokeStyle(lineWidth: size * 0.09, lineCap: .round))
+            slash.stroke(style: StrokeStyle(lineWidth: size * 0.075, lineCap: .round))
         }
         .frame(width: size, height: size)
     }

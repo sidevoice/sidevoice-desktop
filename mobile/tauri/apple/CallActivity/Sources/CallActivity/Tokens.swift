@@ -21,20 +21,17 @@ struct Tone {
     var fill: Color
     var soft: Color
 
-    /// The tone of `phase`, scheme E (the operator's, 2026-11-05): listening, transcribing and your words green, speaking
-    /// blue, working violet, can't receive amber, idle and offline greys. Light: the colour itself, its soft 14 % of it on
-    /// white; dark: 55 % (fill) and 50 % (ink) of it on white, its soft 30 % on #111 (the gallery's mix).
+    /// The tone of `phase`, the app's: the person (listening, transcribing, your words) violet, the agent (working, speaking)
+    /// black, white on dark; can't receive amber, idle and offline greys. The softs: 14 % of the colour on white; dark,
+    /// 30 % on #111 (the gallery's mix).
     static func of(_ phase: CallState.Phase, dark: Bool) -> Tone {
         switch phase {
         case .listening, .transcribing, .said:
-            return dark ? Tone(ink: Color(hex: 0x97dbbe), fill: Color(hex: 0x8dd7b7), soft: Color(hex: 0x1a4331))
-                : Tone(ink: Color(hex: 0x2fb67c), fill: Color(hex: 0x2fb67c), soft: Color(hex: 0xe2f5ed))
-        case .speaking:
-            return dark ? Tone(ink: Color(hex: 0x9ec5fe), fill: Color(hex: 0x94bffe), soft: Color(hex: 0x1e3658))
-                : Tone(ink: Color(hex: 0x3d8bfd), fill: Color(hex: 0x3d8bfd), soft: Color(hex: 0xe4efff))
-        case .working:
-            return dark ? Tone(ink: Color(hex: 0xb5a7ec), fill: Color(hex: 0xae9eea), soft: Color(hex: 0x2c244d))
-                : Tone(ink: Color(hex: 0x6b4fd8), fill: Color(hex: 0x6b4fd8), soft: Color(hex: 0xeae6fa))
+            return dark ? Tone(ink: Ink.voice(dark: true), fill: Ink.voice(dark: true), soft: Color(hex: 0x433e55))
+                : Tone(ink: Ink.voice(dark: false), fill: Ink.voice(dark: false), soft: Color(hex: 0xe9e5f6))
+        case .working, .speaking:
+            return dark ? Tone(ink: Color(hex: 0xfafafa), fill: Color(hex: 0xfafafa), soft: Color(hex: 0x575757))
+                : Tone(ink: Color(hex: 0x1b1d24), fill: Color(hex: 0x1b1d24), soft: Color(hex: 0xdfdfe0))
         case .holding:
             return dark ? Tone(ink: Color(hex: 0xf0d497), fill: Color(hex: 0xeecf8c), soft: Color(hex: 0x4f3e1a))
                 : Tone(ink: Color(hex: 0xe0a82e), fill: Color(hex: 0xe0a82e), soft: Color(hex: 0xfbf3e2))
@@ -70,8 +67,8 @@ enum Ink {
     static let mutedInk = Color(hex: 0x601410)
     /// The compact island's mic-off glyph: the mic muted's dark ink (scheme E).
     static let micOffGlyph = Color(hex: 0xf2a4a6)
-    /// Your voice's bars: the brand purple, the web's accent (`--sv-accent`: #4a2f6b light, #c9b6ec dark), whatever the phase's tone is.
-    static func voice(dark: Bool) -> Color { dark ? Color(hex: 0xc9b6ec) : Color(hex: 0x4a2f6b) }
+    /// The person's violet, the web's accent (`--sv-accent`).
+    static func voice(dark: Bool) -> Color { dark ? Color(hex: 0xb9a8f5) : Color(hex: 0x6446be) }
     static let disabled = 0.32
 }
 

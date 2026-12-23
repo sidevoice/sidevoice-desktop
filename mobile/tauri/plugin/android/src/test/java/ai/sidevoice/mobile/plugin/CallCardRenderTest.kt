@@ -56,6 +56,19 @@ class CallCardRenderTest {
                 }
             }
             val appearance = if (night) "dark" else "light"
+            // Every form of the states' icons.
+            for (voice in CallGlyphs.Voice.values()) {
+                CallGlyphs.voice = voice
+                for (phase in listOf(CallCard.Phase.LISTENING, CallCard.Phase.TRANSCRIBING)) {
+                    render(card(phase, false), "${phase.wire}-form-${voice.name.lowercase()}-$appearance", headphones = true)
+                }
+            }
+            CallGlyphs.voice = CallGlyphs.Voice.BARS
+            for (work in CallGlyphs.Work.values()) {
+                CallGlyphs.work = work
+                render(card(CallCard.Phase.WORKING, false), "working-form-${work.name.lowercase()}-$appearance", headphones = true)
+            }
+            CallGlyphs.work = CallGlyphs.Work.HAMMER
             // The long texts (the gallery's "long texts"): title and model · machine end in an ellipsis.
             render(
                 card(CallCard.Phase.SPEAKING, false).copy(

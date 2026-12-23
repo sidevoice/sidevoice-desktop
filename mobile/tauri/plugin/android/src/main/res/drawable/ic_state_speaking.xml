@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The agent speaks: a loudspeaker. The state line's icon, 16 dp tall, tinted with the tone's ink (CallCardViews); the path is the
+     Live Activity's (LineGlyph.swift). -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="16dp" android:height="16dp"
+    android:viewportWidth="24" android:viewportHeight="24">
+    <path android:strokeColor="#FFFFFFFF" android:strokeWidth="1.8" android:strokeLineCap="round" android:strokeLineJoin="round"
+        android:pathData="M11.3,5L6.3,9L2.3,9L2.3,15L6.3,15L11.3,19ZM15.84,8.46C17.79,10.41 17.79,13.58 15.84,15.53M19.37,4.93C23.27,8.83 23.27,15.17 19.37,19.07" />
+</vector>

@@ -367,7 +367,7 @@ research/live-activity-design-2026-11-02 (HANDOVER.md); this is how their data g
   mute, and the system's call ending from outside the app hangs up natively too.
 - **Android's card** (`CallCard.kt`, `CallCardViews.kt`, `res/layout/call_card*.xml` in the plugin): the call service's
   notification is a `DecoratedCustomViewStyle` (the system draws the header, with no time) whose RemoteViews draw the
-  design's Lock Screen card in dp: expanded (the tile, the title, model · machine, the state with its dot and, while
+  design's Lock Screen card in dp: expanded (the tile, the title, model · machine, the state with its icon or dot and, while
   working, a `Chronometer` since `workingSince`; the audio switch while headphones are connected; mute, skip, the stack
   of the other conversations and hang up; mute is the pill with its label only when the label, measured with the pill's
   font, fits whole in the row, and otherwise the round glyph button: a button never ends in an ellipsis), collapsed (the

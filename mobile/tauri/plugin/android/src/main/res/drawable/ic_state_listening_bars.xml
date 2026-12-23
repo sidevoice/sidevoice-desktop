@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- You are being heard, five bars: the tallest in the middle, the same on both sides. The state line's icon, 16 dp tall, tinted with the tone's ink (CallCardViews); the path is the
+     Live Activity's (LineGlyph.swift). -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="16dp" android:height="16dp"
+    android:viewportWidth="24" android:viewportHeight="24">
+    <path android:strokeColor="#FFFFFFFF" android:strokeWidth="2.4" android:strokeLineCap="round" android:strokeLineJoin="round"
+        android:pathData="M2.4,9.2L2.4,14.8M7.2,6.2L7.2,17.8M12,3.2L12,20.8M16.8,6.2L16.8,17.8M21.6,9.2L21.6,14.8" />
+</vector>

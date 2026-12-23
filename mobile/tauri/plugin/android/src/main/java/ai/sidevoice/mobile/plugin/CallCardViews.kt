@@ -66,7 +66,7 @@ internal class CallCardViews(
         views.setTextViewText(R.id.call_card_state, card.words.state)
         views.setTextColor(R.id.call_card_state, tone.ink)
         views.setInt(R.id.call_card_dot, "setColorFilter", tone.fill)
-        views.setViewVisibility(R.id.call_card_dot, if (stated) View.VISIBLE else View.GONE)
+        glyph(views, R.id.call_card_glyph, R.id.call_card_dot, stated, tone)
         if (card.timed) {
             // The system's timer since the working phase began, on the device's clock: " · 1:42".
             val since = SystemClock.elapsedRealtime() - (System.currentTimeMillis() - card.workingSince!!)
@@ -153,12 +153,24 @@ internal class CallCardViews(
         views.setTextViewText(R.id.call_card_line, title())
         val stated = card.words.state.isNotEmpty()
         views.setTextViewText(R.id.call_card_line_state, card.words.state)
-        views.setTextColor(R.id.call_card_line_state, tone().ink)
-        views.setViewVisibility(R.id.call_card_line_dot, if (stated) View.VISIBLE else View.GONE)
+        val tone = tone()
+        views.setTextColor(R.id.call_card_line_state, tone.ink)
+        glyph(views, R.id.call_card_line_glyph, R.id.call_card_line_dot, stated, tone)
         views.setViewVisibility(R.id.call_card_line_state, if (stated) View.VISIBLE else View.GONE)
         mute(views, R.id.call_card_mute, R.id.call_card_mute_icon)
         hangUp(views)
         return views
+    }
+
+    /** The state's icon in [glyph], in the tone's ink, or its dot in [dot] where it has none; neither while no state is said. */
+    private fun glyph(views: RemoteViews, glyph: Int, dot: Int, stated: Boolean, tone: Ink) {
+        val icon = if (stated) CallGlyphs.of(card.phase) else null
+        if (icon != null) {
+            views.setImageViewResource(glyph, icon)
+            views.setInt(glyph, "setColorFilter", tone.ink)
+        }
+        views.setViewVisibility(glyph, if (icon != null) View.VISIBLE else View.GONE)
+        views.setViewVisibility(dot, if (stated && icon == null) View.VISIBLE else View.GONE)
     }
 
     /** The mute button [button] with its glyph [icon]: salmon while the mic is off, its full label as its accessible name. */
@@ -213,9 +225,8 @@ internal class CallCardViews(
 
     /** The phase's tone in this appearance: its ink (words) and fill (dot, glow). */
     private fun tone(): Ink = when (card.phase.tone) {
-        CallCard.Tone.LISTEN -> Ink(color(R.color.call_card_listen_ink), color(R.color.call_card_listen))
-        CallCard.Tone.SPEAK -> Ink(color(R.color.call_card_speak_ink), color(R.color.call_card_speak))
-        CallCard.Tone.WORK -> Ink(color(R.color.call_card_work_ink), color(R.color.call_card_work))
+        CallCard.Tone.PERSON -> Ink(color(R.color.call_card_person), color(R.color.call_card_person))
+        CallCard.Tone.AGENT -> Ink(color(R.color.call_card_text), color(R.color.call_card_text))
         CallCard.Tone.WARN -> Ink(color(R.color.call_card_warn_ink), color(R.color.call_card_warn))
         CallCard.Tone.IDLE -> Ink(color(R.color.call_card_idle_ink), color(R.color.call_card_idle))
         CallCard.Tone.OFFLINE -> Ink(color(R.color.call_card_offline_ink), color(R.color.call_card_offline))

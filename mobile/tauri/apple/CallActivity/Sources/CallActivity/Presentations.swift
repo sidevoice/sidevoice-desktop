@@ -300,8 +300,8 @@ struct ClosedHeader: View {
 }
 
 /// Your pill, under the camera row while you talk (scheme E's island): a small white rounded pill, 34 tall, 13 in at its
-/// start and 7 at its end, 9 between its parts, ink #1b1d24: the mic (13 pt), then a few bars while listening or the
-/// state ("Transcribiendo…", 14 pt, 600) while transcribing; Cancelar envío as a 20-pt × on a 10 % disc of the ink.
+/// start and 7 at its end, 9 between its parts, ink #1b1d24: your voice's icon in the brand violet, then the state
+/// ("Transcribiendo…", 14 pt, 600) while transcribing; Cancelar envío as a 20-pt × on a 10 % disc of the ink.
 @available(iOS 16.1, *)
 struct VoicePill: View {
     var state: CallState
@@ -309,17 +309,14 @@ struct VoicePill: View {
 
     var body: some View {
         HStack(spacing: 9) {
-            Image(systemName: "mic.fill")
-                .font(.system(size: 11, weight: .semibold))
-                .frame(width: 13, height: 13)
             if state.phase == .transcribing {
+                LineIcon(glyph: VoiceGlyphs.current.transcribing, height: 18).foregroundStyle(Ink.voice(dark: false))
                 Text(state.words.state)
                     .font(DMSans.font(14, 600))
                     .lineLimit(1)
                     .fixedSize()
             } else {
-                PillBars()
-                    .foregroundStyle(Ink.voice(dark: false))
+                LineIcon(glyph: VoiceGlyphs.current.pill, height: 23).foregroundStyle(Ink.voice(dark: false))
             }
             ActionButton(action: .cancelSend, enabled: state.canCancelSend) {
                 Image(systemName: "xmark")
@@ -335,22 +332,6 @@ struct VoicePill: View {
         .frame(height: 34)
         .background(Capsule().fill(Color.white))
         .fixedSize()
-    }
-}
-
-/// The pill's bars: five, 2.5 wide every 4.5, 5 / 9 / 13 / 8 / 4 tall, centred in a 22 × 14 box; still, since a Live
-/// Activity cannot follow the voice. Brand purple, on the pill's white (the mic stays the ink).
-@available(iOS 16.1, *)
-struct PillBars: View {
-    static let heights: [CGFloat] = [5, 9, 13, 8, 4]
-
-    var body: some View {
-        HStack(spacing: 2) {
-            ForEach(Array(Self.heights.enumerated()), id: \.offset) { _, height in
-                RoundedRectangle(cornerRadius: 1.25).frame(width: 2.5, height: height)
-            }
-        }
-        .frame(width: 22, height: 14)
     }
 }
 
@@ -400,8 +381,8 @@ public struct ExpandedLeading: View {
     }
 }
 
-/// Expanded, trailing: in the voice states, the state's glyph in its tone, 22 pt from the island's edge, centred on the
-/// creature's row: the mic while listening, the bars while transcribing and for your words, the speaker while speaking.
+/// Expanded, trailing: while the agent speaks, its icon, 22 pt from the island's edge, centred on the creature's row. Your
+/// turn's icon is in your pill, never twice.
 @available(iOS 16.1, *)
 public struct ExpandedTrailing: View {
     public var state: CallState
@@ -413,7 +394,7 @@ public struct ExpandedTrailing: View {
     public static let inset: CGFloat = 22
 
     public var body: some View {
-        if state.voiceLayout {
+        if state.phase == .speaking {
             StateGlyph(phase: state.phase, size: 22)
                 .frame(height: ExpandedLeading.face)
                 .padding(.trailing, Self.inset)
@@ -452,8 +433,9 @@ public struct CompactTrailing: View {
         } else {
             HStack(spacing: 6) {
                 if state.mutedBadge {
-                    Image(systemName: "mic.slash.fill")
-                        .font(.system(size: 15, weight: .semibold))
+                    // An outline, as the state's icon beside it.
+                    Image(systemName: "mic.slash")
+                        .font(.system(size: 15, weight: .medium))
                         .foregroundStyle(Ink.micOffGlyph)
                         .frame(width: 18, height: 18)
                 }
@@ -465,7 +447,8 @@ public struct CompactTrailing: View {
     }
 }
 
-/// Minimal: the face (24, whole) in a 30-pt ring of 2 pt in the tone; the mic off as a 12-pt badge inside the circle.
+/// Minimal: a 34-pt ring of 2 pt in the tone, and in it the state's icon while the call is doing something (listening,
+/// transcribing, working, speaking), else the face (24, whole); the mic off as a 12-pt badge inside the circle.
 @available(iOS 16.1, *)
 public struct MinimalFace: View {
     public var state: CallState
@@ -478,7 +461,11 @@ public struct MinimalFace: View {
         let tone = Tone.of(state.phase, dark: true)
         ZStack {
             Circle().strokeBorder(tone.fill, lineWidth: 2).frame(width: 34, height: 34)
-            RoundFace(state: state, size: 24)
+            if let glyph = LineGlyph.of(state.phase) {
+                LineIcon(glyph: glyph, height: 18).foregroundStyle(tone.ink)
+            } else {
+                RoundFace(state: state, size: 24)
+            }
         }
         .frame(width: 34, height: 34)
         .overlay {

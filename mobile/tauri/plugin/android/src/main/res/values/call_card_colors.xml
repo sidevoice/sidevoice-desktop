@@ -9,14 +9,10 @@
     <!-- The mute badge's 2 dp ring on the creature (GEOMETRY: the badge's ring), and the creature tile's ground. -->
     <color name="call_card_badge_ring">#FFF2F0F6</color>
     <color name="call_card_tile">#FFECE4F7</color>
-    <!-- Tones, scheme E (the operator's, 2026-11-05): ink (the state's words) and fill (its dot, the tile's glow). Listening,
-         transcribing and your words green, speaking blue, working violet, can't receive amber, idle and offline greys. -->
-    <color name="call_card_listen_ink">#FF2FB67C</color>
-    <color name="call_card_listen">#FF2FB67C</color>
-    <color name="call_card_speak_ink">#FF3D8BFD</color>
-    <color name="call_card_speak">#FF3D8BFD</color>
-    <color name="call_card_work_ink">#FF6B4FD8</color>
-    <color name="call_card_work">#FF6B4FD8</color>
+    <!-- Tones: ink (the state's icon and words) and fill (its dot, the tile's glow). The person's turn (listening, transcribing,
+         your words) in the web's accent; the agent's (working, speaking) in the text's colour; can't receive amber, idle and
+         offline greys. -->
+    <color name="call_card_person">#FF6446BE</color>
     <color name="call_card_warn_ink">#FFE0A82E</color>
     <color name="call_card_warn">#FFE0A82E</color>
     <color name="call_card_idle_ink">#FFB9B3C4</color>
