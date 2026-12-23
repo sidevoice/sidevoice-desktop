@@ -118,17 +118,24 @@ internal class CallCardViews(
         when (action) {
             CallCard.Action.SKIP -> {
                 views.setImageViewResource(R.id.call_card_action_icon, R.drawable.ic_card_skip)
-                views.setTextViewText(R.id.call_card_action_label, card.words.skip.ifEmpty { context.getString(R.string.call_notification_skip) })
+                views.setTextViewText(R.id.call_card_action_label, actionLabel(action))
                 views.setContentDescription(R.id.call_card_action, card.words.skipName.ifEmpty { card.words.skip })
                 intents.skip?.let { views.setOnClickPendingIntent(R.id.call_card_action, it) }
             }
             CallCard.Action.CANCEL_SEND -> {
                 views.setImageViewResource(R.id.call_card_action_icon, R.drawable.ic_card_cancel)
-                views.setTextViewText(R.id.call_card_action_label, card.words.cancelSend.ifEmpty { context.getString(R.string.call_notification_cancel_send) })
+                views.setTextViewText(R.id.call_card_action_label, actionLabel(action))
                 views.setContentDescription(R.id.call_card_action, null)
                 intents.cancelSend?.let { views.setOnClickPendingIntent(R.id.call_card_action, it) }
             }
             null -> {}
+        }
+        if (action != null && !actionLabelFits(action)) {
+            // The glyph alone, its label as its accessible name.
+            views.setViewVisibility(R.id.call_card_action_label, View.GONE)
+            val side = dp(ACTION_ROUND_PADDING).roundToInt()
+            views.setViewPadding(R.id.call_card_action, side, 0, side, 0)
+            views.setContentDescription(R.id.call_card_action, if (action == CallCard.Action.SKIP) card.words.skipName.ifEmpty { actionLabel(action) } else actionLabel(action))
         }
 
         if (faces.isEmpty()) {
@@ -186,12 +193,6 @@ internal class CallCardViews(
      * width ([rowWidth]), with the stack of [faces] faces and its count, and hang up beside it (call_card.xml).
      */
     private fun labelFits(faces: Int): Boolean {
-        val metrics = context.resources.displayMetrics
-        fun dp(value: Float) = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, value, metrics)
-        fun paint(font: Int, sp: Float) = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
-            typeface = ResourcesCompat.getFont(context, font)
-            textSize = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, sp, metrics)
-        }
         // The pill: 13 + glyph 17 + 6 + label + 16; the room's 8; hang up 56.
         val pill = dp(PILL_CHROME) + paint(R.font.dm_sans_650, 14f).measureText(muteLabel())
         val stack = if (faces == 0) 0f else {
@@ -199,6 +200,28 @@ internal class CallCardViews(
                 paint(R.font.dm_sans_650, 13f).measureText(card.count.toString())
         }
         return pill + dp(ROW_FIXED) + stack <= dp(rowWidth())
+    }
+
+    /** Whether the state line holds the state and [action]'s pill with its label, both whole (call_card.xml). */
+    private fun actionLabelFits(action: CallCard.Action): Boolean {
+        val icon = CallGlyphs.of(card.phase)?.let { context.getDrawable(it)?.intrinsicWidth }?.toFloat() ?: dp(8f)
+        val state = icon + dp(6f) + paint(R.font.dm_sans_650, 14f).measureText(card.words.state)
+        val pill = dp(ACTION_CHROME) + paint(R.font.dm_sans_650, 13f).measureText(actionLabel(action))
+        val line = rowWidth() - TILE_COLUMN - if (route != null) ROUTE_COLUMN else 0f
+        return state + pill <= dp(line)
+    }
+
+    private fun actionLabel(action: CallCard.Action): String = when (action) {
+        CallCard.Action.SKIP -> card.words.skip.ifEmpty { context.getString(R.string.call_notification_skip) }
+        CallCard.Action.CANCEL_SEND -> card.words.cancelSend.ifEmpty { context.getString(R.string.call_notification_cancel_send) }
+    }
+
+    private fun dp(value: Float): Float =
+        TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, value, context.resources.displayMetrics)
+
+    private fun paint(font: Int, sp: Float) = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+        typeface = ResourcesCompat.getFont(context, font)
+        textSize = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, sp, context.resources.displayMetrics)
     }
 
     /**
@@ -244,6 +267,12 @@ internal class CallCardViews(
         const val ROW_FIXED = 8f + 56f
         /** The count's gap (3) and the stack's gap before hang up (8). */
         const val STACK_GAPS = 3 + 8
+        /** The state line's action: the gap before it (8), then 9 + glyph 13 + 5 + label + 11; the glyph alone, 7.5 at each side. */
+        const val ACTION_CHROME = 8f + 9f + 13f + 5f + 11f
+        const val ACTION_ROUND_PADDING = 7.5f
+        /** What stands beside the state line: the tile (52) and its gap, the audio switch (30) and its. */
+        const val TILE_COLUMN = 52f + 12f
+        const val ROUTE_COLUMN = 30f + 12f
         const val SHADE_MARGIN = 16
         const val NOTIFICATION_WIDTH = 380
         const val NOTIFICATION_PADDING = 16

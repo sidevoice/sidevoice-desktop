@@ -66,7 +66,8 @@
 
             <!-- The state line, 28 dp in every state so the card keeps its height: the state, and at its end the action
                  the state offers (Saltar while the agent speaks, Cancelar envío during the person's turn, none
-                 otherwise), a 28 dp pill. The state gives way to it (an ellipsis), never the pill. -->
+                 otherwise), a 28 dp pill, its glyph alone when
+                 the state and its label do not fit whole together (CallCardViews measures them). -->
             <RelativeLayout
                 android:layout_width="match_parent"
                 android:layout_height="28dp"
@@ -90,13 +91,13 @@
                         android:id="@+id/call_card_action_icon"
                         android:layout_width="13dp"
                         android:layout_height="13dp"
-                        android:layout_marginEnd="5dp"
                         android:importantForAccessibility="no" />
 
                     <TextView
                         android:id="@+id/call_card_action_label"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
+                        android:layout_marginStart="5dp"
                         android:fontFamily="@font/dm_sans_650"
                         android:includeFontPadding="false"
                         android:maxLines="1"
