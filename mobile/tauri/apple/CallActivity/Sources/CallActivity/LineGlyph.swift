@@ -156,3 +156,10 @@ struct LineIcon: View {
             .frame(width: glyph.box.width * unit, height: height)
     }
 }
+
+extension View {
+    /// An icon that stands without its word: `name` is what VoiceOver says for it.
+    func named(_ name: String) -> some View {
+        accessibilityElement(children: .ignore).accessibilityLabel(name)
+    }
+}

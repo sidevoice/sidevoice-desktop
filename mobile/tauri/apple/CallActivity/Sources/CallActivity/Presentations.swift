@@ -317,6 +317,7 @@ struct VoicePill: View {
                     .fixedSize()
             } else {
                 LineIcon(glyph: VoiceGlyphs.current.pill, height: 23).foregroundStyle(Ink.voice(dark: false))
+                    .named(state.words.state)
             }
             ActionButton(action: .cancelSend, enabled: state.canCancelSend) {
                 Image(systemName: "xmark")
@@ -396,6 +397,7 @@ public struct ExpandedTrailing: View {
     public var body: some View {
         if state.phase == .speaking {
             StateGlyph(phase: state.phase, size: 22)
+                .named(state.words.state)
                 .frame(height: ExpandedLeading.face)
                 .padding(.trailing, Self.inset)
         }
@@ -440,6 +442,7 @@ public struct CompactTrailing: View {
                         .frame(width: 18, height: 18)
                 }
                 StateGlyph(phase: state.phase)
+                    .named(state.words.state)
             }
             .modifier(StillOnAlwaysOn(reduced: reduced))
             .environment(\.locale, state.locale)
@@ -463,6 +466,7 @@ public struct MinimalFace: View {
             Circle().strokeBorder(tone.fill, lineWidth: 2).frame(width: 34, height: 34)
             if let glyph = LineGlyph.of(state.phase) {
                 LineIcon(glyph: glyph, height: 18).foregroundStyle(tone.ink)
+                    .named(state.words.state)
             } else {
                 RoundFace(state: state, size: 24)
             }
