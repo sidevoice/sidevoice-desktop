@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.10.0](https://github.com/sidevoice/sidevoice-desktop/compare/v0.9.0...v0.10.0) (2026-12-24)
+
+
+### Features
+
+* **web:** a new look for the whole app, with drawn creatures (web 0.41.0) ([#582](https://github.com/sidevoice/sidevoice-desktop/issues/582)) ([30f0325](https://github.com/sidevoice/sidevoice-desktop/commit/30f0325b35d9dc295b350b35ca1e8ab86690ab13))
+
+
+### Bug Fixes
+
+* **call:** your voice's bars move in the transcript's window ([#580](https://github.com/sidevoice/sidevoice-desktop/issues/580)) ([ec5343b](https://github.com/sidevoice/sidevoice-desktop/commit/ec5343b00443266a1fac37467c93c25940856d9d))
+
 ## [0.9.0](https://github.com/sidevoice/sidevoice-desktop/compare/v0.8.0...v0.9.0) (2026-12-22)
 
 
