@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.10.1](https://github.com/sidevoice/sidevoice-desktop/compare/v0.10.0...v0.10.1) (2026-12-28)
+
+
+### Bug Fixes
+
+* **deps:** pin sidevoice-engine v0.15.1, so Kokoro installs again ([#586](https://github.com/sidevoice/sidevoice-desktop/issues/586)) ([ad4833c](https://github.com/sidevoice/sidevoice-desktop/commit/ad4833c1ca167004371cb8767200ba2a6de79c6b))
+
 ## [0.10.0](https://github.com/sidevoice/sidevoice-desktop/compare/v0.9.0...v0.10.0) (2026-12-24)
 
 
