@@ -18,7 +18,7 @@
     "active": true,
     "category": "Productivity",
     "shortDescription": "Give your agent a voice.",
-    "longDescription": "Sidevoice: give your coding agent a voice. Keep the conversation.",
+    "longDescription": "Sidevoice: give your AI agent a voice. Keep the conversation.",
     "license": "Apache-2.0",
     "copyright": "Copyright 2026 Ruben Pahino"
   },
