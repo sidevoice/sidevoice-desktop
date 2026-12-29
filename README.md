@@ -50,7 +50,7 @@ What works today:
   key is kept in the macOS Keychain, Windows Credential Manager or the Linux Secret Service, which must be running and
   unlocked.
 
-There is no phone app in a release yet, and no build for Intel Macs or for Windows or Linux on Arm.
+Support for Windows and Linux is in beta. There is no phone app in a release yet, and no build for Intel Macs or for Windows or Linux on Arm.
 
 The macOS app and `.dmg` of a release and of the nightly are signed with the Developer ID and notarized by Apple, so
 they open like any other downloaded app.
