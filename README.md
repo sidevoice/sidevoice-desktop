@@ -29,7 +29,7 @@ the agent's voice and its echo cancellation, on your computer.
 
 | Piece | Role |
 |---|---|
-| [sidevoice-connector](https://github.com/sidevoice/sidevoice-connector) | What you install on the machine where your agents run: their voice tools, and the supervisor of that machine's core. |
+| [sidevoice-connector](https://github.com/sidevoice/sidevoice-connector) | Runs on the machine where your agents run: their voice tools, and the supervisor of that machine's core. The app installs it on its own computer. |
 | [sidevoice-core](https://github.com/sidevoice/sidevoice-core) | The room: the conversations, presence and routing to the agents. Text and events only; the app talks to it. |
 | [sidevoice-voice](https://github.com/sidevoice/sidevoice-voice) | The voice call: turns, transcription, speech, playback, barge-in, echo cancellation. Compiled into the app. |
 | [sidevoice-engine](https://github.com/sidevoice/sidevoice-engine) | The models, local and remote, and their catalogue. Compiled into the app. |
@@ -68,10 +68,14 @@ releases, install a release (RELEASING.md → "Updates").
 `open /Applications/Sidevoice.app` — not by running the binary inside the bundle, or macOS gives the microphone
 permission to your terminal — and allow the microphone when asked.
 
-**Pair it.** On the machine where your agents run, with the
-[connector](https://github.com/sidevoice/sidevoice-connector) installed, ask your agent to pair a device (or run
-`npx sidevoice@latest pair-device`). Enter the one-time code in the app's settings, under machines. Then ask the
-agent to join the voice call.
+**Set it up.** If your AI agents run on this computer, open the app. When it asks where you use your agents, choose
+**This computer**, then **Prepare this computer**. You do not need to install Node.js or type any command. Connect the
+agents you use, then ask your agent to join the voice call. Some agents need a restart or a new conversation first.
+
+**Agents on another computer or a server.** There, with Node.js 18 or newer, install the
+[connector](https://github.com/sidevoice/sidevoice-connector) with `npx sidevoice@latest install`, then run
+`npx sidevoice@latest pair-device` (or ask a connected agent to pair a device). In the app, choose **Another machine**
+and enter the one-time code.
 
 ## Develop
 
