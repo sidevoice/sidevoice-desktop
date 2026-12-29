@@ -9,7 +9,6 @@
   <a href="https://github.com/sidevoice/sidevoice-desktop/actions/workflows/build.yml"><picture><source media="(prefers-color-scheme: dark)" srcset="https://shieldcn.dev/github/ci/sidevoice/sidevoice-desktop.svg?variant=secondary&size=sm&workflow=build.yml&branch=main&mode=dark" /><img alt="CI status" src="https://shieldcn.dev/github/ci/sidevoice/sidevoice-desktop.svg?variant=secondary&size=sm&workflow=build.yml&branch=main&mode=light" /></picture></a>
   <a href="LICENSE"><picture><source media="(prefers-color-scheme: dark)" srcset="https://shieldcn.dev/github/license/sidevoice/sidevoice-desktop.svg?variant=secondary&size=sm&mode=dark" /><img alt="licence" src="https://shieldcn.dev/github/license/sidevoice/sidevoice-desktop.svg?variant=secondary&size=sm&mode=light" /></picture></a>
   <picture><source media="(prefers-color-scheme: dark)" srcset="https://shieldcn.dev/badge/built_with-Tauri_2.svg?variant=secondary&size=sm&logo=tauri&mode=dark" /><img alt="built with Tauri 2" src="https://shieldcn.dev/badge/built_with-Tauri_2.svg?variant=secondary&size=sm&logo=tauri&mode=light" /></picture>
-  <picture><source media="(prefers-color-scheme: dark)" srcset="https://shieldcn.dev/badge/status-beta.svg?variant=secondary&size=sm&mode=dark" /><img alt="status: beta" src="https://shieldcn.dev/badge/status-beta.svg?variant=secondary&size=sm&mode=light" /></picture>
 </p>
 
 # sidevoice-desktop
@@ -38,7 +37,7 @@ the agent's voice and its echo cancellation, on your computer.
 
 ## Status
 
-Beta. What works today:
+What works today:
 
 - Pairing with your machine through a one-time code, and calls with its conversations.
 - The tray (menu-bar) icon with the call state (idle, live, muted): mute, hang up, show the window, the room's Settings, quit.
