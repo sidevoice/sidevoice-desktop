@@ -688,12 +688,6 @@ fn openai_spec() -> serde_json::Value {
             "model": { "anyOf": [{ "type": "string" }, { "type": "string", "enum": ["whisper-1", "gpt-4o-transcribe"] }] },
             "language": { "type": "string" },
         }},
-        "CreateSpeechRequest": { "properties": {
-            "model": { "anyOf": [{ "type": "string" }, { "type": "string", "enum": ["tts-1"] }] },
-            "voice": { "anyOf": [{ "type": "string" }, { "type": "string", "enum": ["alloy", "nova"] }] },
-            "speed": { "type": "number", "minimum": 0.25, "maximum": 4 },
-            "response_format": { "type": "string", "enum": ["mp3", "pcm"] },
-        }},
     }}})
 }
 

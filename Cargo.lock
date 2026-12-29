@@ -5230,8 +5230,8 @@ dependencies = [
 
 [[package]]
 name = "sidevoice-engine"
-version = "0.15.1"
-source = "git+https://github.com/sidevoice/sidevoice-engine?tag=v0.15.1#b8c99b8970bb22d5a175ff39fd48b68ecc68a661"
+version = "0.15.2"
+source = "git+https://github.com/sidevoice/sidevoice-engine?tag=v0.15.2#d3cfaffd55daaa2bb0b132e78c4e4c9a44f60af9"
 dependencies = [
  "async-lock",
  "async-trait",
