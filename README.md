@@ -14,12 +14,12 @@
 
 # sidevoice-desktop
 
-Talk to your AI agents instead of reading them. [Sidevoice](https://sidevoice.ai) is open source, local-first voice
-for AI agents. [Download the app](https://sidevoice.ai/#install).
+[Sidevoice](https://sidevoice.ai) is a free, open source app for talking with the AI agents you already use, such as
+Claude Code or Codex. [Download it](https://sidevoice.ai/#install).
 
 Reading your AI agent's plans, diffs and summaries all day is tiring. **Sidevoice** turns the conversation you
 already have with your agent into a voice call. The agent keeps its context and keeps writing as usual; it also
-speaks its replies, and you answer by voice and can interrupt it — from the sofa or on a walk, not only at your desk.
+speaks its replies, and you answer by voice and can interrupt it — from the sofa, not only at your desk.
 
 **sidevoice-desktop** is the app you call from, for macOS on Apple silicon, Windows x64 and Linux x64. A call lives in its own window with a
 tray icon and a global mute shortcut. The call itself runs natively: your microphone, turns, transcription,
