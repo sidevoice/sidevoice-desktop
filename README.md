@@ -14,11 +14,14 @@
 
 # sidevoice-desktop
 
+[Sidevoice](https://sidevoice.ai) is a free, open source app for talking with the AI agents you already use, such as
+Claude Code or Codex. [Download it](https://sidevoice.ai/#install).
+
 Reading your AI agent's plans, diffs and summaries all day is tiring. **Sidevoice** turns the conversation you
 already have with your agent into a voice call. The agent keeps its context and keeps writing as usual; it also
-speaks its replies, and you answer by voice and can interrupt it — from the sofa or on a walk, not only at your desk.
+speaks its replies, and you answer by voice and can interrupt it — from the sofa, not only at your desk.
 
-**sidevoice-desktop** is the app you call from, for macOS, Windows and Linux. A call lives in its own window with a
+**sidevoice-desktop** is the app you call from, for macOS on Apple silicon, Windows x64 and Linux x64. A call lives in its own window with a
 tray icon and a global mute shortcut. The call itself runs natively: your microphone, turns, transcription,
 the agent's voice and its echo cancellation, on your computer.
 
@@ -44,8 +47,11 @@ Beta. What works today:
   (none until you set one). On macOS a single key such as Fn works too, once you allow Input Monitoring; the app asks only when you choose one.
 - The voice call runs in the app: the microphone and the speaker with the app's own echo cancellation (Sonora, pure
   Rust), transcription (Whisper, on Metal on Apple Silicon) and speech (Kokoro) downloaded the first time they are
-  needed. A provider (OpenAI, ElevenLabs) with your own key is kept in the macOS keychain, so on Windows and Linux
-  the call uses local models only for now.
+  needed. Or use a provider with your own key (ElevenLabs or OpenAI for transcription, ElevenLabs for the voice). The
+  key is kept in the macOS Keychain, Windows Credential Manager or the Linux Secret Service, which must be running and
+  unlocked.
+
+There is no phone app in a release yet, and no build for Intel Macs or for Windows or Linux on Arm.
 
 The macOS app and `.dmg` of a release and of the nightly are signed with the Developer ID and notarized by Apple, so
 they open like any other downloaded app.
