@@ -76,20 +76,23 @@ fn end_at_keyboard(web_view: &UIView, container: &UIView) -> bool {
         let keyboard = container.keyboardLayoutGuide();
         keyboard.setUsesBottomSafeArea(false);
         web_view.setTranslatesAutoresizingMaskIntoConstraints(false);
-        NSLayoutConstraint::activateConstraints(&NSArray::from_retained_slice(&[
-            web_view
-                .topAnchor()
-                .constraintEqualToAnchor(&container.topAnchor()),
-            web_view
-                .leftAnchor()
-                .constraintEqualToAnchor(&container.leftAnchor()),
-            web_view
-                .rightAnchor()
-                .constraintEqualToAnchor(&container.rightAnchor()),
-            web_view
-                .bottomAnchor()
-                .constraintEqualToAnchor(&keyboard.topAnchor()),
-        ]));
+        NSLayoutConstraint::activateConstraints(
+            &NSArray::from_retained_slice(&[
+                web_view
+                    .topAnchor()
+                    .constraintEqualToAnchor(&container.topAnchor()),
+                web_view
+                    .leftAnchor()
+                    .constraintEqualToAnchor(&container.leftAnchor()),
+                web_view
+                    .rightAnchor()
+                    .constraintEqualToAnchor(&container.rightAnchor()),
+                web_view
+                    .bottomAnchor()
+                    .constraintEqualToAnchor(&keyboard.topAnchor()),
+            ]),
+            container.mtm(),
+        );
     }
     true
 }
