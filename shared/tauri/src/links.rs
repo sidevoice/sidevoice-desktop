@@ -15,12 +15,21 @@ fn opens_outside(url: &Url) -> bool {
     url.scheme() == "https" && url.username().is_empty() && url.password().is_none()
 }
 
+/// The scheme as the log says it: one of the usual ones, or "other". An address written without its scheme reads as if its host
+/// were one, and a host is not logged.
+fn logged_scheme(url: &Url) -> &str {
+    match url.scheme() {
+        known @ ("http" | "https" | "mailto" | "tel" | "file" | "data" | "blob" | "javascript" | "about") => known,
+        _ => "other",
+    }
+}
+
 /// Hands `url` to the system's browser, if it may open it. It returns at once and is safe on the main thread, where the
 /// webview's callbacks run: a phone's opener waits for that thread, so it is asked from another one. The opener plugin must be
 /// registered on `app`.
 pub fn open_outside<R: Runtime>(app: &AppHandle<R>, url: &Url) {
     if !opens_outside(url) {
-        tracing::warn!(url.scheme = url.scheme(), "a link outside the app was refused");
+        tracing::warn!(url.scheme = logged_scheme(url), "a link outside the app was refused");
         return;
     }
     let (app, url) = (app.clone(), String::from(url.as_str()));
@@ -76,5 +85,17 @@ mod tests {
             assert!(!opens(url), "{url}");
         }
         assert!(!opens(&format!("{APP_ORIGIN}/voice/index.html")));
+    }
+
+    #[test]
+    fn the_log_names_only_a_usual_scheme() {
+        for (url, said) in [
+            ("http://example.com/", "http"),
+            ("mailto:someone@example.com", "mailto"),
+            ("myhost.corp:8080/path", "other"),
+            ("sidevoice://conversations", "other"),
+        ] {
+            assert_eq!(logged_scheme(&Url::parse(url).unwrap()), said, "{url}");
+        }
     }
 }

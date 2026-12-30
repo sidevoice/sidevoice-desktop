@@ -1166,18 +1166,21 @@ device, a missing device beats everything else, and a grant needs a readable dev
 
 ## Links outside the app
 
-No member of `host`: the page uses a plain link with `target="_blank"` and the app does the rest. The app's window never leaves
-its own pages and never opens another webview. A link that leads outside is handed to the system's browser, by the one function
-both apps call (`shared/tauri/src/links.rs`, `open_outside`), through `tauri-plugin-opener`'s Rust API. The page is granted no
-opener command, and the plugin's script that intercepts links is off in both apps.
+No member of `host`: the page uses a plain link with `target="_blank"` and the app does the rest. The app refuses
+a navigation outside its own pages and every new window, and hands an `https` one to the system, by the one function both apps
+call (`shared/tauri/src/links.rs`, `open_outside`), through `tauri-plugin-opener`'s Rust API. The system opens it in the default
+browser, or in another app that claims that domain. The page is granted no opener command, and the plugin's script that
+intercepts links is off in both apps.
 
 - Only `https`, and never an address with a user name or a password in it. Anything else (`http`, `mailto:`, a file, another
-  app's scheme) goes nowhere, and the log says so with its scheme alone.
+  app's scheme) goes nowhere, and the log says so with its scheme alone (`other` for an unusual one).
 - With the versions pinned (Tauri 2.12, wry 0.57), a `target="_blank"` link reaches the app as a navigation on macOS, iOS and
   Android (`on_navigation`, which refuses it, so no window is asked for) and as a new window on Windows and Linux
-  (`on_new_window`, always denied; Tauri does not have it on a phone). The room window asks `links` from both.
+  (`on_new_window`, always denied; not set on macOS, and Tauri does not have it on a phone).
 - Neither callback says whether a person pressed the link or the page's script went there: a page that navigates by itself to an
   `https` address opens the browser too. The bundled interface does not.
+- The interface must not embed outside pages in an `iframe`: on some systems loading one is a navigation too, and would open the
+  browser without a tap.
 - The call controls' windows (the card, the transcript) do not open links: theirs still go nowhere.
 
 ## The shortcuts

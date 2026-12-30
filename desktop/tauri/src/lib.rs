@@ -435,7 +435,7 @@ fn open_room(app: &AppHandle) -> tauri::Result<()> {
         Some(flow) => builder.initialization_script(flow),
         None => builder,
     };
-    builder
+    let builder = builder
         // A hidden window still carries the call: never suspend or throttle its page.
         .background_throttling(BackgroundThrottlingPolicy::Disabled)
         // Only the app's own pages: the interface never navigates away, nor opens a window. A link elsewhere opens in the
@@ -446,11 +446,16 @@ fn open_room(app: &AppHandle) -> tauri::Result<()> {
                 links::open_outside(&navigation_app, url);
             }
             allowed
-        })
-        .on_new_window(move |url, _features| {
+        });
+    let builder = if platform::new_window::asked() {
+        builder.on_new_window(move |url, _features| {
             links::open_outside(&window_app, &url);
             NewWindowResponse::Deny
         })
+    } else {
+        builder
+    };
+    builder
         // No page captures anything: the app runs the voice call (`host.voice`, src/voice.rs) and owns the microphone.
         // wry grants every request when the app sets no handler; this one denies the microphone, the camera and the rest.
         .on_permission_request(|_webview, kind| {
