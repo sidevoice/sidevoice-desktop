@@ -235,10 +235,7 @@
                         android:id="@+id/call_card_pill_sent"
                         android:layout_width="21dp"
                         android:layout_height="21dp"
-                        android:layout_gravity="center"
-                        android:importantForAccessibility="no"
-                        android:src="@drawable/ic_state_said"
-                        android:tint="@color/call_card_pill_ink" />
+                        android:layout_gravity="center" />
                 </FrameLayout>
 
                 <!-- What the × answers to: the 48 dp a finger needs, out of the pill above, below and at its end. -->
