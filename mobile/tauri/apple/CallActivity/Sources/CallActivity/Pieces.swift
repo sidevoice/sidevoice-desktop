@@ -252,13 +252,14 @@ extension CallState.Phase {
 }
 
 /// The state's icon and its word, in the text's ink; while working, then a system timer since the working phase began (no other
-/// state shows a time). Where the word does not fit whole, the icon alone, named by it.
+/// state shows a time), but not on Always-On, where the system writes the time out in words, longer than its room. Where the word does not fit whole, the icon alone, named by it.
 @available(iOS 16.1, *)
 struct StateLine: View {
     var state: CallState
     var palette: Palette
     var size: CGFloat
     var lineHeight: CGFloat
+    @Environment(\.isLuminanceReduced) private var reduced
 
     var body: some View {
         ViewThatFits(in: .horizontal) {
@@ -282,7 +283,7 @@ struct StateLine: View {
                 .accessibilityElement(children: .combine)
             }
             HStack(spacing: 6) {
-                icon.accessibilityElement(children: .ignore).accessibilityLabel(state.words.state)
+                icon.modifier(Named(name: state.name))
                 time
             }
         }
@@ -290,7 +291,7 @@ struct StateLine: View {
 
     private var icon: some View { StateGlyph(phase: state.phase, dark: palette.dark, size: lineHeight) }
 
-    private var since: Date? { state.phase == .working ? state.workingSince : nil }
+    private var since: Date? { state.phase == .working && !reduced ? state.workingSince : nil }
 
     /// The timer, in the room of its widest: in a Live Activity a timer asks for all the width there is, and the word would never
     /// fit beside it. Tabular digits, so "0:42" keeps its width as it counts.
@@ -373,17 +374,18 @@ enum AppIcon: String {
     case mic, micOff = "mic-off", hangUp = "hang-up", skip, cancel
     case working = "state-working", speaking = "state-speaking", holding = "state-holding", offline = "state-offline"
 
-    /// The icon in a `size` box, in the foreground's colour.
+    /// The icon in a `size` box, in the foreground's colour. Decorative: named, it would be read by its file's name, so whatever
+    /// it stands for is named where it is drawn.
     func image(_ size: CGFloat) -> some View {
-        Image(rawValue, bundle: .module)
+        Image(decorative: rawValue, bundle: .module)
             .renderingMode(.template)
             .resizable()
             .frame(width: size, height: size)
     }
 }
 
-/// The state's icon, the app's, in the state's colour, on every presentation. Working and transcribing blink as they come in,
-/// as the app's do; a Live Activity's animations end within about 2 s, then it is still. Never on Always-On.
+/// The state's icon, the app's, in the state's colour, on every presentation. Still: only the person's turn moves, from one state
+/// into the next (`TurnLines`).
 @available(iOS 16.1, *)
 struct StateGlyph: View {
     var phase: CallState.Phase
@@ -395,40 +397,14 @@ struct StateGlyph: View {
             switch phase {
             // The app's plain dot: resting has no icon there.
             case .idle: Circle().frame(width: size * 0.5, height: size * 0.5).frame(height: size)
-            case .listening, .said: TurnLines(phase: phase, size: size)
-            case .transcribing: TurnLines(phase: phase, size: size).modifier(Blink())
-            case .working: AppIcon.working.image(size).modifier(Blink())
+            case .listening, .transcribing, .said: TurnLines(phase: phase, size: size)
+            case .working: AppIcon.working.image(size)
             case .speaking: AppIcon.speaking.image(size)
             case .holding: AppIcon.holding.image(size)
             case .offline: AppIcon.offline.image(size)
             }
         }
         .foregroundStyle(Tone.of(phase, dark: dark).icon)
-    }
-}
-
-/// Fades to 35 % and back, twice, as it appears.
-@available(iOS 16.1, *)
-struct Blink: ViewModifier {
-    @State private var appeared = false
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @Environment(\.isLuminanceReduced) private var reduced
-
-    @ViewBuilder func body(content: Content) -> some View {
-        if #available(iOS 17.0, *), !reduceMotion, !reduced {
-            content
-                .keyframeAnimator(initialValue: 1.0, trigger: appeared) { content, opacity in
-                    content.opacity(opacity)
-                } keyframes: { _ in
-                    CubicKeyframe(0.35, duration: 0.5)
-                    CubicKeyframe(1, duration: 0.5)
-                    CubicKeyframe(0.35, duration: 0.5)
-                    CubicKeyframe(1, duration: 0.5)
-                }
-                .onAppear { appeared = true }
-        } else {
-            content
-        }
     }
 }
 

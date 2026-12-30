@@ -311,8 +311,8 @@ struct VoicePill: View {
     /// The lines' middle and the ×'s, from the pill's.
     private static let lines: CGFloat = -12.8
     private static let cancel: CGFloat = 19
-    /// What the × answers to: the 44 pt a finger needs, out of the pill above, below and at its end. The card's row and the
-    /// island's have no other button there (mute starts 6 pt under the pill, the area 5).
+    /// What the × answers to: the 44 pt a finger needs, out of the pill above, below and at its end. A point higher than the ×
+    /// itself, so it ends where the card's mute begins, 4 pt under the pill.
     static let touch: CGFloat = 44
 
     var body: some View {
@@ -321,10 +321,7 @@ struct VoicePill: View {
             TurnLines(phase: state.phase, size: 21)
                 .offset(x: state.phase == .said ? 0 : Self.lines)
                 .animation(reduceMotion || reduced ? nil : TurnLines.turning, value: state.phase)
-                .accessibilityElement(children: .ignore)
-                .accessibilityLabel(state.words.state)
-                // Sent: the page has no word for the tick, so there is nothing to read.
-                .accessibilityHidden(state.words.state.isEmpty)
+                .modifier(Named(name: state.name))
         }
         .foregroundStyle(palette.pillInk)
         .frame(width: Self.width, height: Self.height)
@@ -333,12 +330,13 @@ struct VoicePill: View {
                 ActionButton(action: .cancelSend) {
                     AppIcon.cancel.image(17)
                         .foregroundStyle(palette.pillInk)
+                        .offset(y: 1)
                         .frame(width: Self.touch, height: Self.touch)
                         .contentShape(Rectangle())
                 }
                 .accessibilityLabel(state.words.cancelSend)
                 .fixedSize()
-                .offset(x: Self.cancel)
+                .offset(x: Self.cancel, y: -1)
             }
         }
     }
@@ -415,11 +413,11 @@ public struct ExpandedTrailing: View {
                                 .lineLimit(1).fixedSize()
                             icon.accessibilityHidden(true)
                         }
-                        icon.accessibilityElement(children: .ignore).accessibilityLabel(state.words.state)
+                        icon.modifier(Named(name: state.name))
                     }
                     .frame(width: Self.room, alignment: .trailing)
                 } else {
-                    icon
+                    icon.modifier(Named(name: state.name))
                 }
             }
             .frame(height: ExpandedLeading.face)
@@ -462,6 +460,7 @@ public struct CompactTrailing: View {
             }
             StateGlyph(phase: state.phase)
         }
+        .modifier(Named(name: state.name))
         .modifier(StillOnAlwaysOn(reduced: reduced))
         .environment(\.locale, state.locale)
     }
@@ -509,6 +508,17 @@ public struct MinimalFace: View {
                 MicBadge(size: 12, glyph: 8, ring: .black, ringWidth: 1.5).offset(x: 2.33, y: -2.33)
             }
         }
+        .modifier(Named(name: state.name))
+    }
+}
+
+/// One element for VoiceOver, named by the state's word; none while there is no word (the sent tick).
+@available(iOS 16.1, *)
+struct Named: ViewModifier {
+    var name: String
+
+    func body(content: Content) -> some View {
+        content.accessibilityElement(children: .ignore).accessibilityLabel(name).accessibilityHidden(name.isEmpty)
     }
 }
 

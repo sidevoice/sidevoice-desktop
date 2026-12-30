@@ -342,7 +342,7 @@ research/live-activity-design-2026-11-02 (HANDOVER.md); this is how their data g
   speaking, `lit` in UTF-16 code units of `text`: the voice's position, which only paces the chunks), `said`, and `words` (`state`, `offline`, `mute`, `unmute`, `skip`,
   `skipName`, `cancelSend`, `hangUp`, `route` with `{route}` to fill, `speaker`, `conversations`), all in the page's
   language. `language` is the page's (`callCard.language`; empty: the device's), for what the system words itself
-  on a surface (iOS: the working timer on Always-On). `offline` is always there: a surface the app stopped updating draws the offline state with it. While the call
+  on a surface (iOS: the working timer). `offline` is always there: a surface the app stopped updating draws the offline state with it. While the call
   switches conversation, the surface keeps what it showed until the new conversation's report comes.
 - **The creatures, by reference.** A still is `{id, k, file}` in the snapshot: the page's id (`<threadId>#<px>`; 240 px
   for the current conversation, 108 for the others), `k` (how much of the still the body takes, 1 by default) and `file`,
@@ -413,11 +413,12 @@ glow, the minimal island's ring) is the stage's, which differs in the person's t
 violet pill. Two colours are darkened on a light card, where the app's would not reach 3:1: can't receive and resting.
 
 **How each state is said** (D-LA-STATE-ICONS; `Phase.named` on each platform). Resting, working, speaking, can't receive and
-offline: the icon and its word, where the word fits whole, otherwise the icon alone, named by the word. The person's turn and
+offline: the icon and its word, where the word fits whole, otherwise the icon alone, named by the word; working's time beside it,
+but not on Always-On, where iOS writes it out in words. The person's turn and
 their words just sent: the icon alone, in the app's pill, in the middle of the card: the lines and the × that cancels while they
 speak and while it is transcribed, then the sent tick (the page has no word for it, so a screen reader reads nothing there). The
 pill is the same size and in the same place in the three, and the card keeps one height in every state. The × answers to 44 pt
-(48 dp on Android), more than the pill shows. The compact and minimal island: the icon alone, always. In the expanded island the
+(48 dp on Android), more than the pill shows. The compact and minimal island: the icon alone, always, named by the word. In the expanded island the
 pill is under the camera row, and speaking's word is beside the camera.
 
 On iOS the pill is one view in its three states, and an update turns one drawing into the next (`TurnLines`: the lines lie down,
@@ -468,8 +469,10 @@ its buttons need iOS 17 (before that it only shows the call).
   is in, never ahead of it; the controller wakes itself when the next is due. If a device ever has to cut a chunk it logs its length, never its words (category `text`).
   Your words outlast the page's 3 s: while the call is idle, working or can't receive, the app
   keeps them, by conversation, until their last chunk has had its time; listening, speaking, offline or another conversation
-  takes over at once. While your words show they are all the island shows, and the Lock Screen card shows only the sent tick:
-  nothing of what the call does under them (D-LA-SAID-PRECEDENCE; the page sends no state line then, sidevoice-web#485).
+  takes over at once. While your words show they are all the expanded island shows (D-LA-SAID-PRECEDENCE; the page sends no state
+  line then, sidevoice-web#485). The sent tick on the Lock Screen card, the compact and the minimal island lasts the page's 3 s,
+  as on Android; then they say what the call is doing, though the expanded island may still have words to show
+  (`CallState.expanded`).
   Each update moves the activity's
 
   `staleDate` three minutes ahead, and the activity is updated every minute while the call lasts even when nothing

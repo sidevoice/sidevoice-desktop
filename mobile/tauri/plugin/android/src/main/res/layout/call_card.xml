@@ -360,7 +360,7 @@
                 android:layout_height="19dp"
                 android:layout_gravity="center"
                 android:importantForAccessibility="no"
-                android:src="@drawable/ic_card_hang_up_white" />
+                android:src="@drawable/ic_call_hang_up" />
         </FrameLayout>
     </LinearLayout>
 </LinearLayout>

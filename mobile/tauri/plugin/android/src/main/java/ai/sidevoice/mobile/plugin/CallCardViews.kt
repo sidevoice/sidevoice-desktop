@@ -62,8 +62,8 @@ internal class CallCardViews(
         views.setTextViewText(R.id.call_card_title, title())
         views.setTextViewText(R.id.call_card_sub, card.sub)
         views.setViewVisibility(R.id.call_card_sub, if (card.sub.isEmpty()) View.GONE else View.VISIBLE)
-        if (card.phase.named) state(views, R.id.call_card_state, R.id.call_card_state_icon, tone, word = stateFits())
-        else views.setViewVisibility(R.id.call_card_state_icon, View.GONE)
+        views.setViewVisibility(R.id.call_card_state_icon, if (card.phase.named) View.VISIBLE else View.GONE)
+        state(views, R.id.call_card_state, R.id.call_card_state_icon, tone, word = card.phase.named && stateFits())
         turn(views, tone)
         if (card.timed) {
             // The system's timer since the working phase began, on the device's clock: " · 1:42".
@@ -83,10 +83,11 @@ internal class CallCardViews(
                 R.id.call_card_route_icon,
                 when (route.output) {
                     Output.HEADPHONES -> R.drawable.ic_card_headphones
-                    Output.SPEAKER -> R.drawable.ic_card_speaker
+                    Output.SPEAKER -> R.drawable.ic_state_speaking
                     Output.EARPIECE -> R.drawable.ic_card_earpiece
                 },
             )
+            views.setInt(R.id.call_card_route_icon, "setColorFilter", color(R.color.call_card_text_secondary))
             views.setContentDescription(R.id.call_card_route, card.words.route.replace("{route}", route.name).ifEmpty { route.name })
             intents.route?.let { views.setOnClickPendingIntent(R.id.call_card_route, it) }
         } else {
@@ -255,11 +256,11 @@ internal class CallCardViews(
     /** The phase's tone in this appearance: its icon's colour, and its light (the tile's glow). */
     private fun tone(): Tint = when (card.phase.tone) {
         CallCard.Tone.LISTEN -> Tint(color(R.color.call_card_listen_icon), color(R.color.call_card_listen))
-        CallCard.Tone.SPEAK -> Tint(color(R.color.call_card_speak_icon), color(R.color.call_card_speak))
-        CallCard.Tone.WORK -> Tint(color(R.color.call_card_work_icon), color(R.color.call_card_work))
+        CallCard.Tone.SPEAK -> color(R.color.call_card_speak).let { Tint(it, it) }
+        CallCard.Tone.WORK -> color(R.color.call_card_work).let { Tint(it, it) }
         CallCard.Tone.WARN -> Tint(color(R.color.call_card_warn_icon), color(R.color.call_card_warn))
         CallCard.Tone.IDLE -> Tint(color(R.color.call_card_idle_icon), color(R.color.call_card_idle))
-        CallCard.Tone.OFFLINE -> Tint(color(R.color.call_card_offline_icon), color(R.color.call_card_offline))
+        CallCard.Tone.OFFLINE -> color(R.color.call_card_offline).let { Tint(it, it) }
     }
 
     private data class Tint(val icon: Int, val light: Int)
@@ -382,7 +383,7 @@ internal class CallCardArt(private val context: Context) {
         canvas.drawCircle(cx, cy, radius + px(BADGE_RING), paint)
         paint.color = context.getColor(R.color.call_card_mute_badge)
         canvas.drawCircle(cx, cy, radius, paint)
-        val glyph = context.getDrawable(R.drawable.ic_card_mic_off_white) ?: return
+        val glyph = context.getDrawable(R.drawable.ic_card_mic_off)?.mutate()?.apply { setTint(context.getColor(R.color.call_card_white)) } ?: return
         val half = px(BADGE_GLYPH) / 2
         glyph.setBounds((cx - half).roundToInt(), (cy - half).roundToInt(), (cx + half).roundToInt(), (cy + half).roundToInt())
         glyph.draw(canvas)

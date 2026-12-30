@@ -10,19 +10,15 @@
     <!-- The app's dark state colours. -->
     <color name="call_card_listen_icon">#FFC9BCF7</color>
     <color name="call_card_listen">#FF82D3B0</color>
-    <color name="call_card_speak_icon">#FF8BB9FE</color>
     <color name="call_card_speak">#FF8BB9FE</color>
-    <color name="call_card_work_icon">#FFA695E8</color>
     <color name="call_card_work">#FFA695E8</color>
     <color name="call_card_warn_icon">#FFECCB82</color>
     <color name="call_card_warn">#FFECCB82</color>
     <color name="call_card_idle_icon">#FFB9B3C4</color>
     <color name="call_card_idle">#FFB9B3C4</color>
-    <color name="call_card_offline_icon">#FF8A8594</color>
     <color name="call_card_offline">#FF8A8594</color>
     <!-- The person's pill, the app's accent, soft. -->
     <color name="call_card_pill">#FF2B2645</color>
-    <color name="call_card_pill_ink">#FFC9BCF7</color>
     <color name="call_card_muted">#FF3A1A18</color>
     <color name="call_card_muted_ink">#FFFFB4AB</color>
 </resources>

@@ -101,6 +101,29 @@ final class RenderTests: XCTestCase {
                 let skipping = try width(SkipPill(state: state, fill: .black, ink: .white))
                 // The card's paddings (14 a side), the tile (64) and its gap (12), the state's gap to Saltar (8).
                 XCTAssertLessThanOrEqual(line + skipping, 351 - 28 - 64 - 12 - 8, "\(language) \(phase.rawValue): cut on the card")
+                if phase == .working {
+                    // Always-On writes the time out in words ("1 minuto"), which would be cut: no time there, the word whole.
+                    let reduced = lock(state, dark: true, width: 351).environment(\.isLuminanceReduced, true)
+                    try save(reduced, "always-on-lock-narrow-working-\(language)")
+                    var timeless = state
+                    timeless.workingSince = nil
+                    let always = try width(
+                        StateLine(state: state, palette: palette, size: 15, lineHeight: 22.05).environment(\.isLuminanceReduced, true))
+                    let bare = try width(StateLine(state: timeless, palette: palette, size: 15, lineHeight: 22.05))
+                    XCTAssertEqual(always, bare, accuracy: 0.5, "\(language): a time on Always-On")
+                    XCTAssertGreaterThan(line, bare + 20, "\(language): no time while the screen is on")
+                }
+                if phase == .speaking {
+                    // Beside the camera: the word whole, or the icon alone where it does not fit (Italian).
+                    let trailing = ExpandedTrailing(state: state)
+                    let text = try width(Text(word).font(DMSans.font(13, 650)))
+                    let fits = text + 5 + 22 <= ExpandedTrailing.room
+                    XCTAssertEqual(fits, language != "it", "\(language): \(text) pt")
+                    let left = try Self.ink(trailing) / 3
+                    let expected = ExpandedTrailing.room - 22 - (fits ? 5 + text : 0)
+                    XCTAssertEqual(left, expected, accuracy: 3, "\(language): the word is not drawn as it should")
+                    try save(expanded(state, width: 371), "expanded-narrow-speaking-\(language)")
+                }
                 guard !state.voiceLayout else { continue }
                 // The island (371 at its narrowest): its sides, the tile (48), the others, and their gaps.
                 let header = try width(StateLine(state: state, palette: palette, size: 14, lineHeight: 20.58))
@@ -161,6 +184,21 @@ final class RenderTests: XCTestCase {
             let at = (row * image.width + x) * 4
             return matches(Int(pixels[at]), Int(pixels[at + 1]), Int(pixels[at + 2]))
         }
+    }
+
+    /// The first column of `view` with anything drawn in it, at 3×.
+    static func ink(_ view: some View) throws -> CGFloat {
+        let renderer = ImageRenderer(content: view)
+        renderer.scale = 3
+        let image = try XCTUnwrap(renderer.cgImage)
+        var pixels = [UInt8](repeating: 0, count: image.width * image.height * 4)
+        let context = try XCTUnwrap(
+            CGContext(
+                data: &pixels, width: image.width, height: image.height, bitsPerComponent: 8, bytesPerRow: image.width * 4,
+                space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
+        context.draw(image, in: CGRect(x: 0, y: 0, width: image.width, height: image.height))
+        let column = (0..<image.width).first { x in (0..<image.height).contains { y in pixels[(y * image.width + x) * 4 + 3] > 40 } }
+        return CGFloat(try XCTUnwrap(column))
     }
 
     func width(_ view: some View) throws -> CGFloat {

@@ -103,6 +103,9 @@ class CallCardRenderTest {
                 for ((view, id) in render(card, null, headphones, width).zip(listOf(R.id.call_card_state, R.id.call_card_line_state))) {
                     val text = view.findViewById<TextView>(id)
                     if (text.visibility == View.VISIBLE) assertEquals("$name: cut", 0, text.layout.getEllipsisCount(0))
+                    if (id == R.id.call_card_state && width == 380 && !headphones) {
+                        assertEquals("$name: the word is missing", View.VISIBLE, text.visibility)
+                    }
                 }
             }
         }

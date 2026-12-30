@@ -251,6 +251,28 @@ final class SaidHoldTests: XCTestCase {
         XCTAssertTrue(held.held)
     }
 
+    /// Once the page has cleared your words (3 s), the card, the compact and the minimal island say what the call is doing; the
+    /// expanded island goes on with your words, and no state is named for them.
+    func testHeldWordsStayOnlyInTheExpandedIsland() {
+        for phase in [CallState.Phase.idle, .working, .holding] {
+            var state = CallState()
+            state.phase = phase
+            state.words.state = "Trabajando"
+            XCTAssertEqual(state.expanded, state, "nothing held")
+            state.text = sentence("b")
+            XCTAssertEqual(state.phase, phase)
+            XCTAssertEqual(state.name, "Trabajando")
+            XCTAssertEqual(state.expanded.phase, .said)
+            XCTAssertEqual(state.expanded.text, sentence("b"))
+            XCTAssertEqual(state.expanded.name, "", "the tick is not named by the state under it")
+            XCTAssertEqual(state.stale.expanded.phase, .offline)
+        }
+        var speaking = CallState()
+        speaking.phase = .speaking
+        speaking.text = sentence("b")
+        XCTAssertEqual(speaking.expanded.phase, .speaking)
+    }
+
     func testAnotherConversationReleasesTheHeldWords() {
         var pager = TextPager(chunker: chunker)
         _ = pager.page(kind: .said, text: said, heard: 0, scope: "a", now: t0)
