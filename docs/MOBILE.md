@@ -114,7 +114,7 @@ part, `mobile/tauri/js/mobile-bridge.js`, which assembles `host`:
 | `deviceName` | The name the person gave the phone (`mobile/tauri/src/platform/device_name`), read when the window is made: on Android `Settings.Global` `device_name`, else `Settings.Secure` `bluetooth_name`, else the model (`Samsung SM-A600FN`), with no permission; on iOS `UIDevice.current.name`, which since iOS 16 is the generic model ("iPhone") without the user-assigned-device-name entitlement. Without it the page would name the phone from the webview's user agent ("Chrome on Android"). |
 | `debug` | The developer options of a nightly or a dev build (docs/BRIDGE.md → "The developer options"); absent in a release. One switch, on Android only, `systemCall` ("Treat calls as system calls", off by default: "The system's call" below; `available` is empty on iOS), kept in `developer-options.json` of the app's own files and set through the app's own `developer_options` command (`mobile/tauri/src/developer_options.rs`). |
 
-| `build` | What this build is, in the desktop's shape (docs/BRIDGE.md → "The build"): `{channel, version, commit?, date?}`. `cargo xtask mobile build` and `testflight` tell the build script (`mobile/tauri/build.rs`) the channel: `nightly` on CI, so every build shipped today (TestFlight, the signed APK) is a nightly with its `commit` and `date`, `dev` on a laptop, `SIDEVOICE_BUILD_CHANNEL` overriding; `version` is `tauri.conf.json`'s. The page unlocks its Developer options by the channel (Settings → Advanced, the Build row tapped 10 times; nightly only). |
+| `build` | What this build is, in the desktop's shape (docs/BRIDGE.md → "The build"): `{channel, version, commit?, date?}`. `cargo xtask mobile build` and `testflight` tell the build script (`mobile/tauri/build.rs`) the channel: on CI `release` for a tag `mobile-vX.Y.Z` ("Release" below) and `nightly` for everything else, with its `commit` and `date`; `dev` on a laptop, `SIDEVOICE_BUILD_CHANNEL` overriding; `version` is `tauri.conf.json`'s. The page unlocks its Developer options by the channel (Settings → Advanced, the Build row tapped 10 times; nightly only). |
 | `codeScanner` | `{ permission(), request(), scan(), cancel(), openSettings() }`: the camera that scans the pairing QR code a machine shows ("Scanning the pairing code" below). |
 | `screen` | `{ locked() }`: whether the screen is locked now, a screen that is off counting as locked (docs/BRIDGE.md → "The screen"): Android's keyguard or the screen off; iOS's protected data gone, so only with a passcode and some seconds after the lock. The page's "only with the screen off" thinking sound; the app's own player (`cue`, iOS) applies it itself while the screen is locked (`whileLocked`, docs/BRIDGE.md → "The cues"). |
 | `callSurface` | `{ active() }`, always `true`: the app draws the call's own surfaces (iOS's Live Activity, Android's call notification) from the room's `callSurface`, so the page publishes what costs it work (the creatures' stills, the spoken page). "The call surface" below. |
@@ -631,8 +631,7 @@ during an upload collapse into the newest one. Its one step is `cargo xtask mobi
   the contents are taken out of the command's environment as they are read, so no process it starts (the Tauri CLI,
   `xcodebuild`, `altool`) gets them, only the file's path and the key's id and issuer. The checkout keeps no token.
 - **Main, or a release's tag.** The job refuses any other ref (`if`), so does the command, and the job runs in the
-  environment `testflight`. The gate that a workflow file on another branch cannot lift is the environment's: its deployment
-  rules (Settings → Environments; `main`, and the tag rule of "Release"), once the key's secrets are in it.
+  environment `testflight`, whose deployment rules are `main` and the tag rule of "Release" (Settings → Environments).
 - **Before the first upload**, in App Store Connect and the repository, once:
   1. the key's role is Admin (a new key replaces `APPLE_API_KEY`, `APPLE_API_ISSUER` and `APPLE_API_KEY_P8`; the desktop
      notarization keeps working with an Admin key);
@@ -784,7 +783,7 @@ There is one app, `ai.sidevoice.mobile`, and two kinds of build of it (D-MOBILE-
 |---|---|---|
 | Built from | every push to `main` | a tag `mobile-vX.Y.Z` |
 | Channel (`host.build`) | `nightly` | `release` |
-| Developer options | yes | not compiled in |
+| Developer options | yes | off: the app's own are not compiled in and its `developer_options` command refuses; the page's section ships in the web interface and does not show |
 | Web interface | what `web.pin.json` pins | the same, refused unless it is a stable `vX.Y.Z` |
 | Goes to | TestFlight; Play's internal track | the same, and it is the only kind a person sends to review |
 
@@ -796,7 +795,7 @@ itself, so the build tested in TestFlight is the one that ships.
 `mobile-vX.Y.Z`, the version is the one in `mobile/tauri/tauri.conf.json`, the commit is on `main`, and `web.pin.json` pins a
 stable release. It refuses to upload anything but a nightly from `main` or a release from such a tag. After every mobile build,
 a pull request's too, it reads the executable back: it must say its own channel (`sidevoice-build-channel=…;`), and it must
-have the developer options' code in a nightly and not in a release.
+have the code that reads and keeps the app's own developer options in a nightly and not in a release.
 
 ### Versions and build numbers
 
@@ -823,19 +822,25 @@ Once, before the first release: the owner's settings (below).
    nightly of that commit works on a phone.
 2. **Tag that commit and push the tag**:
    `git fetch origin && git tag -a mobile-v0.1.0 -m "Sidevoice mobile 0.1.0" <commit of main> && git push origin mobile-v0.1.0`.
-   `mobile-testflight` starts on the tag, and its run number is the build's. If it did not start (GitHub starts nothing for a tag
-   its own token creates), or its upload has to be repeated, run it by hand on the tag:
+   `mobile-testflight` starts on the tag, and its run number is the build's. **Check that run**: GitHub sometimes has no macOS
+   machine to give, and the run ends with a job that never started. Only `main` is retried by itself. If no job started, if there is
+   no run (GitHub starts none for a tag its own token creates), or if the upload has to be repeated, run it by hand on the tag:
    `gh workflow run mobile-testflight.yml --ref mobile-v0.1.0`. A re-run has the same number and is refused if Apple already
-   has it. A run GitHub gave no runner is not retried for a tag, as it is for `main`.
+   has it.
+
+   If the tag itself was wrong (another commit, another version) **and nothing was uploaded**, a repository admin may delete it
+   (`git push origin --delete mobile-v0.1.0`, `git tag -d mobile-v0.1.0`) and create it again. Once a build was uploaded from
+   it, the tag stays, and a change is the next version.
 3. **Move `main` to the next version**, in a pull request: `mobile/tauri/tauri.conf.json`, `mobile/tauri/Cargo.toml` (and
    `Cargo.lock`), then `cargo xtask mobile generate ios` on a Mac, which writes it in `mobile/tauri/gen/apple`. Without a Mac, the
    pull request's iOS job fails and uploads what to commit there (the artifact `mobile-gen-apple`).
-4. **Test the release in TestFlight**: the build with the run's number. Settings → Advanced shows the version with no "Nightly",
-   and tapping the build ten times does nothing.
+4. **Test the release in TestFlight**: the build with the run's number. **Delete the app first** if a nightly was on the phone: some
+   choices made in a nightly's Developer options (animated thumbnails, turn tuning) are kept on the device and would still apply.
+   In Settings → Advanced, tapping Build ten times does nothing.
 5. **In App Store Connect**: create the version `X.Y.Z` of the app if there is none, and under Build choose **the build with the
    run's number**. The list shows the version's nightlies too, and they look the same there: check the number. Choose "Manually release
    this version" to decide the day, then submit it for review.
-6. If review asks for a change of the app, fix it on `main` and release the next version: a tag never moves. The version
+6. If review asks for a change of the app, fix it on `main` and release the next version: the tag of an uploaded build never moves. The version
    that was not approved can be renumbered in App Store Connect.
 
 A release's crash symbols are kept as a nightly's are (above). To rebuild them, run `mobile.yml` on the tag with
@@ -847,12 +852,16 @@ production release from the library). Not built from a tag: a signed APK to down
 
 ### The owner's settings
 
-Until the first one is made, a tag's run stops before its first step: GitHub refuses the environment.
+In this order:
 
-1. Settings → Environments → `testflight` → Deployment branches and tags → Add deployment branch or tag rule → Ref type
+1. Settings → Rules → Rulesets → New tag ruleset: name `mobile release tags`, enforcement Active, bypass list the repository
+   admins, target tags `mobile-v*`, rules **Restrict creations**, **Restrict updates** and **Restrict deletions**.
+2. Settings → Environments → `testflight` → Environment secrets: add `APPLE_API_KEY`, `APPLE_API_ISSUER`, `APPLE_API_KEY_P8` and
+   `APPLE_TEAM_ID`, which this workflow then reads from there. The desktop app's signing (`build.yml`) reads the repository's
+   secrets of the same names, so those stay until it has its own place for them.
+3. Settings → Environments → `testflight` → Deployment branches and tags → Add deployment branch or tag rule → Ref type
    **Tag**, name pattern `mobile-v*`. The rule for `main` stays. No required reviewer there: it would hold every nightly.
-2. Settings → Rules → Rulesets → New tag ruleset: name `mobile release tags`, enforcement Active, bypass list the repository
-   admins, target tags `mobile-v*`, rules **Restrict creations**, **Restrict updates** and **Restrict deletions**. Without it
-   anyone who can push to the repository can make a tag, and so an upload.
-3. When Play is set up: the environment `google-play` gets both rules, the branch `main` and the tag `mobile-v*`. Today it exists
-   with none.
+4. When Play is set up: the environment `google-play` gets the branch `main` and the tag `mobile-v*`.
+
+Until step 3, `mobile-testflight`'s run on a tag stops before its first step. `mobile-android-play`'s run on a tag does start: while the
+Play secret is absent its `gate` job says so and the rest is skipped, as on `main`.

@@ -27,8 +27,8 @@ pub fn offered(channel: &str) -> bool {
     channel != "release"
 }
 
-/// Whether this build has them, decided when it is compiled: a release's executable has nothing that reads or keeps them
-/// (`cargo xtask mobile` looks for [`FILE`] in every build, xtask/src/mobile/release.rs).
+/// Whether this build has them, decided when it is compiled: in a release the code that reads and keeps them is left out, and the
+/// `developer_options` command, still registered, refuses (`cargo xtask mobile` looks for [`FILE`] in every build, xtask/src/mobile/release.rs).
 const IN_THIS_BUILD: bool = !matches!(env!("SIDEVOICE_BUILD_CHANNEL").as_bytes(), b"release");
 
 /// What is kept: every switch absent from the record is off.
