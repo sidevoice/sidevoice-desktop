@@ -47,26 +47,26 @@ public struct LockCard: View {
                         }
                     }
                     // The state, and at its end the action it offers; 28 pt in every state, so the card keeps its height.
-                    // The state gives way (an ellipsis), never the action. Your words just sent have no words for a state
-                    // line, only the app's sent tick as an icon: nothing of what the call does under them shows
-                    // (D-LA-SAID-PRECEDENCE), and they are never on the Lock Screen (D-LA-NO-TEXT-LOCKED).
+                    // In the person's turn and while their words are sent, nothing here: the pill, over the row below.
                     HStack(spacing: 8) {
-                        if StateDisplay.current == .words, state.phase == .said {
-                            EmptyView()
-                        } else if StateDisplay.current != .words, state.personsTurn {
-                            VoicePill(state: state, palette: palette, height: 28)
-                        } else {
+                        if state.phase.named {
                             StateLine(state: state, palette: palette, size: 15, lineHeight: 22.05)
-                        }
-                        Spacer(minLength: 0)
-                        if StateDisplay.current == .words || !state.personsTurn {
-                            StateAction(state: state, fill: palette.button, ink: palette.text, reduced: reduced)
+                            Spacer(minLength: 0)
+                            SkipPill(state: state, fill: palette.button, ink: palette.text, reduced: reduced)
                         }
                     }
                     .frame(height: 28)
                 }
             }
             .frame(height: 73.09, alignment: .top)
+            // The pill, in the middle of the card, from the state's row to 6 of the 12 pt under it. One view in its three states
+            // (they speak, it is transcribed, it is sent), so each turns into the next. Your words themselves are never on the
+            // Lock Screen (D-LA-NO-TEXT-LOCKED), nor what the call does under them (D-LA-SAID-PRECEDENCE).
+            .overlay(alignment: .bottom) {
+                if !state.phase.named {
+                    VoicePill(state: state, palette: palette).offset(y: VoicePill.height - 28)
+                }
+            }
             HStack(spacing: 8) {
                 // A button never ends in an ellipsis: its label whole, or its glyph alone (same colours, same name).
                 ViewThatFits(in: .horizontal) {
@@ -103,10 +103,10 @@ public struct LockCard: View {
     }
 }
 
-/// The action the state offers, as a 28-pt pill (the Lock Screen's state line; Saltar under the island's reply): "Saltar"
-/// while the agent speaks, "Cancelar envío" during the person's turn, nothing otherwise. Its label is the page's, whole.
+/// "Saltar", while the agent speaks, as a 28-pt pill (the Lock Screen's state line; under the island's reply). Its label is the
+/// page's, whole.
 @available(iOS 16.1, *)
-struct StateAction: View {
+struct SkipPill: View {
     var state: CallState
     var fill: Color
     var ink: Color
@@ -116,11 +116,6 @@ struct StateAction: View {
         if state.phase == .speaking, state.canSkip {
             ActionPill(action: .skip, label: state.words.skip, fill: fill, ink: ink, reduced: reduced) { AppIcon.skip.image(14) }
                 .accessibilityLabel(state.words.skipName)
-        } else if state.personsTurn, state.canCancelSend {
-            ActionPill(action: .cancelSend, label: state.words.cancelSend, fill: fill, ink: ink, reduced: reduced) {
-                AppIcon.cancel.image(14)
-            }
-            .accessibilityLabel(state.words.cancelSend)
         }
     }
 }
@@ -234,7 +229,7 @@ public struct ExpandedBody: View {
         case .listening, .transcribing:
             // The speaking layout (the face and the glyph are the regions beside the camera): only your pill, in the
             // middle of what is under the camera row. No header.
-            VoicePill(state: state, palette: .island, height: 34)
+            VoicePill(state: state, palette: .island)
                 .frame(maxWidth: .infinity)
                 .frame(height: Self.room)
         case .said:
@@ -301,41 +296,51 @@ struct ClosedHeader: View {
     }
 }
 
-/// The person's turn as the app's pill (sidevoice-web, TurnPill): their voice's lines, standing while they speak and lying as
-/// text while it is transcribed, and the × that takes the turn back, whose room stays while it cannot be. The × answers over the
-/// pill's whole end. Under the camera row in the expanded island; on the Lock Screen card when the state is an icon. In words, the
-/// island says "Transcribiendo…" in it.
+/// The person's turn as the app's pill (sidevoice-web, TurnPill): its lines (`TurnLines`), and the × that takes the turn back,
+/// whose room stays while it cannot be. On the Lock Screen card, in the middle, the sent tick too, in the middle of the same pill:
+/// it never changes size, so nothing moves sideways as one state turns into the next. Under the camera row in the expanded island.
 @available(iOS 16.1, *)
 struct VoicePill: View {
     var state: CallState
     var palette: Palette
-    var height: CGFloat
     @Environment(\.isLuminanceReduced) private var reduced
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    static let height: CGFloat = 34
+    static let width: CGFloat = 79
+    /// The lines' middle and the ×'s, from the pill's.
+    private static let lines: CGFloat = -12.8
+    private static let cancel: CGFloat = 19
+    /// What the × answers to: the 44 pt a finger needs, out of the pill above, below and at its end. The card's row and the
+    /// island's have no other button there (mute starts 6 pt under the pill, the area 5).
+    static let touch: CGFloat = 44
 
     var body: some View {
-        HStack(spacing: 0) {
-            HStack(spacing: 8) {
-                StateGlyph(phase: state.phase, dark: palette.dark, size: height * 0.62)
-                if StateDisplay.current == .words, state.phase == .transcribing {
-                    Text(state.words.state).font(DMSans.font(14, 600)).lineLimit(1).fixedSize()
-                }
-            }
-            .accessibilityElement(children: .ignore)
-            .accessibilityLabel(state.words.state)
-            ActionButton(action: .cancelSend, enabled: state.canCancelSend) {
-                AppIcon.cancel.image(height * 0.5)
-                    .frame(width: height * 1.2, height: height)
-                    .contentShape(Rectangle())
-            }
-            .accessibilityLabel(state.words.cancelSend)
-            .opacity(state.canCancelSend ? 1 : 0)
-            .accessibilityHidden(!state.canCancelSend)
+        ZStack {
+            Capsule().fill(reduced ? Color.clear : palette.pill)
+            TurnLines(phase: state.phase, size: 21)
+                .offset(x: state.phase == .said ? 0 : Self.lines)
+                .animation(reduceMotion || reduced ? nil : TurnLines.turning, value: state.phase)
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel(state.words.state)
+                // Sent: the page has no word for the tick, so there is nothing to read.
+                .accessibilityHidden(state.words.state.isEmpty)
         }
         .foregroundStyle(palette.pillInk)
-        .padding(.leading, height * 0.45)
-        .frame(height: height)
-        .background(Capsule().fill(reduced ? Color.clear : palette.pill))
-        .fixedSize()
+        .frame(width: Self.width, height: Self.height)
+        .overlay {
+            if state.personsTurn, state.canCancelSend {
+                ActionButton(action: .cancelSend) {
+                    AppIcon.cancel.image(17)
+                        .foregroundStyle(palette.pillInk)
+                        .frame(width: Self.touch, height: Self.touch)
+                        .contentShape(Rectangle())
+                }
+                .accessibilityLabel(state.words.cancelSend)
+                .fixedSize()
+                .offset(x: Self.cancel)
+            }
+        }
     }
 }
 
@@ -353,7 +358,7 @@ struct Reply: View {
                 ink: Palette.island.text)
                 .padding(.horizontal, ExpandedBody.bandInset)
             if state.canSkip {
-                StateAction(state: state, fill: Palette.island.button, ink: Palette.island.text)
+                SkipPill(state: state, fill: Palette.island.button, ink: Palette.island.text)
                     .padding(.trailing, ExpandedBody.skipInset)
             } else {
                 Color.clear.frame(height: 28)
@@ -386,8 +391,8 @@ public struct ExpandedLeading: View {
 }
 
 /// Expanded, trailing: while the reply or your words fill the room below, the state's icon, 22 pt from the island's edge, centred
-/// on the creature's row. Not in the person's turn: its icon is in the pill below. With its word before it when the state has
-/// one (`StateDisplay.names`) and it fits whole between the camera and the island's end.
+/// on the creature's row. Not in the person's turn: its icon is in the pill below. With its word before it when the state
+/// says it (`Phase.named`) and it fits whole between the camera and the island's end.
 @available(iOS 16.1, *)
 public struct ExpandedTrailing: View {
     public var state: CallState
@@ -403,7 +408,7 @@ public struct ExpandedTrailing: View {
     public var body: some View {
         if state.voiceLayout, !state.personsTurn {
             Group {
-                if StateDisplay.names(state.phase) {
+                if state.phase.named {
                     ViewThatFits(in: .horizontal) {
                         HStack(spacing: 5) {
                             Text(state.words.state).font(DMSans.font(13, 650)).foregroundStyle(Palette.island.text)

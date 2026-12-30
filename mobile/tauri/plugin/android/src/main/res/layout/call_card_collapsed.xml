@@ -1,10 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- The call's notification, collapsed (lower in the list): the face, "{title} · {state}", mute and hang up (HANDOVER §4
+<!-- The call's notification, collapsed (lower in the list): the face, the title and the state, mute and hang up (HANDOVER §4
      "Android", spec/GEOMETRY.md "androidCollapsed"). The system draws the mark before it. Filled by CallCardViews.
      Only the title is cut: the state always shows whole. The line's own row is as wide as its words (wrap_content), at most
      the room left; when they don't fit, the title alone (its weight) gives the room back. -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
-    xmlns:tools="http://schemas.android.com/tools"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
     android:gravity="center_vertical"
@@ -41,27 +40,13 @@
                 android:textColor="@color/call_card_text"
                 android:textSize="14sp" />
 
-            <TextView
-                android:id="@+id/call_card_line_dot"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_marginStart="4dp"
-                android:fontFamily="@font/dm_sans_400"
-                android:includeFontPadding="false"
-                android:maxLines="1"
-                android:text="·"
-                android:textColor="@color/call_card_text"
-                android:textSize="14sp"
-                tools:ignore="HardcodedText" />
-
-            <!-- The state as its icon (CallCardViews.StateDisplay), in the words' place or before them. -->
+            <!-- The state's icon, and its word where the title stays whole beside them (CallCardViews). -->
             <ImageView
                 android:id="@+id/call_card_line_state_icon"
                 android:layout_width="18dp"
                 android:layout_height="18dp"
                 android:layout_marginStart="8dp"
-                android:scaleType="fitCenter"
-                android:visibility="gone" />
+                android:scaleType="fitCenter" />
 
             <TextView
                 android:id="@+id/call_card_line_state"

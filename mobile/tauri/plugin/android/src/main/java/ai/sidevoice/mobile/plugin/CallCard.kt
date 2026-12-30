@@ -59,8 +59,15 @@ internal data class CallCard(
                 IDLE -> R.drawable.ic_state_idle
             }
 
-        /** The person's open turn, which the app shows as their pill. */
-        val personsTurn: Boolean get() = this == LISTENING || this == TRANSCRIBING
+        /**
+         * How the card says the phase (D-LA-STATE-ICONS): its icon and its word, or, in the person's turn and while their words are
+         * sent, the app's pill with the icon alone.
+         */
+        val named: Boolean
+            get() = when (this) {
+                IDLE, WORKING, SPEAKING, HOLDING, OFFLINE -> true
+                LISTENING, TRANSCRIBING, SAID -> false
+            }
 
         companion object {
             fun of(wire: String?): Phase = values().firstOrNull { it.wire == wire } ?: IDLE

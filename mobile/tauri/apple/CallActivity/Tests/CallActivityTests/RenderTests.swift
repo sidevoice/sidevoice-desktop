@@ -49,7 +49,7 @@ final class RenderTests: XCTestCase {
         }
         var words = CallState.Words()
         words.state = [
-            // Your words have no state line (D-LA-SAID-PRECEDENCE): the page sends none.
+            // Your words just sent: the page has no word for them.
             .idle: "En reposo", .listening: "Escuchándote", .transcribing: "Transcribiendo…", .said: "",
             .working: "Trabajando", .speaking: "Hablando", .holding: "No puede recibir", .offline: "Desconectada",
         ][phase]!
@@ -84,82 +84,84 @@ final class RenderTests: XCTestCase {
         }
     }
 
-    /// The state in words and as its icon (`StateDisplay`), every state, in Spanish and English, on every presentation: what
-    /// the two versions of the card are compared by. The Lock Screen's tinted look is a stand-in (one hue over a grey copy):
-    /// it says whether the state still reads without its colour, not what the system draws. The card keeps one height.
-    func testBothStateDisplays() throws {
-        defer { StateDisplay.current = .words }
-        for (version, display) in [("words", StateDisplay.words), ("icon", .icon)] {
-            StateDisplay.current = display
-            var heights: Set<CGFloat> = []
-            for phase in Self.phases {
-                for english in [false, true] {
-                    var state = Self.sample(phase)
-                    if english { state = Self.english(state) }
-                    let name = "\(phase.rawValue)-\(english ? "en" : "es")"
-                    heights.insert(try save(lock(state, dark: false), "lock-\(version)-light-\(name)"))
-                    heights.insert(try save(lock(state, dark: true), "lock-\(version)-dark-\(name)"))
-                    try save(expanded(state), "expanded-\(version)-\(name)")
-                    guard !english else { continue }
-                    try save(
-                        lock(state, dark: true).grayscale(1).colorMultiply(Color(hex: 0xffc9a3)), "lock-\(version)-tinted-\(name)")
-                    try save(lock(Self.sample(phase, micOff: true), dark: false), "lock-\(version)-light-mic-off-\(name)")
-                    try save(
-                        lock(state, dark: true).environment(\.isLuminanceReduced, true), "lock-\(version)-always-on-\(name)")
-                }
-            }
-            // A turn that cannot be taken back: no button that does nothing, and its room kept.
-            var held = Self.sample(.transcribing)
-            held.canCancelSend = false
-            heights.insert(try save(lock(held, dark: true), "lock-\(version)-dark-transcribing-no-cancel"))
-            try save(expanded(held), "expanded-\(version)-transcribing-no-cancel")
-            XCTAssertEqual(heights.count, 1, "\(version): the card changes height between states: \(heights)")
-        }
-    }
-
-    /// The icon with its word (working, speaking) in every language of the app: the words the page sends (sidevoice-web,
-    /// i18n/locales). Nothing is cut on the Lock Screen card, beside Saltar or a long call's timer, down to the narrowest
-    /// iPhone's card.
-    func testNamedIconsFitInEveryLanguage() throws {
-        StateDisplay.current = .named
-        defer { StateDisplay.current = .words }
-        for (language, working, speaking, skip) in Self.languages {
-            for phase in [CallState.Phase.working, .speaking] {
+    /// The states said with their word, in every language of the app (the page's words: sidevoice-web, i18n/locales): never cut,
+    /// beside Saltar or a long call's timer, on the narrowest iPhone's card and in the expanded island.
+    func testStateWordsFitInEveryLanguage() throws {
+        let palette = Palette(dark: true)
+        for (language, words, skip) in Self.languages {
+            for (phase, word) in zip([CallState.Phase.idle, .working, .speaking, .holding, .offline], words) {
+                XCTAssertTrue(phase.named)
                 var state = Self.sample(phase)
                 state.language = language
-                state.words.state = phase == .working ? working : speaking
+                state.words.state = word
                 state.words.skip = skip
-                try save(lock(state, dark: true), "lock-named-dark-\(phase.rawValue)-\(language)")
-                try save(lock(state, dark: false), "lock-named-light-\(phase.rawValue)-\(language)")
-                try save(lock(state, dark: true, width: 351), "lock-named-narrow-\(phase.rawValue)-\(language)")
-                try save(expanded(state), "expanded-named-\(phase.rawValue)-\(language)")
+                try save(lock(state, dark: true, width: 351), "lock-narrow-\(phase.rawValue)-\(language)")
                 if phase == .working { state.workingSince = Date().addingTimeInterval(-4000) }
-                let line = try width(StateLine(state: state, palette: Palette(dark: true), size: 15, lineHeight: 22.05))
-                let action = try width(StateAction(state: state, fill: .black, ink: .white))
-                // The card's paddings (14 a side), the tile (64) and its gap (12), the state's gap to the action (8).
-                let room: CGFloat = 351 - 28 - 64 - 12 - 8
-                XCTAssertLessThanOrEqual(line + action, room, "\(language) \(phase.rawValue): cut on the narrowest card")
+                let line = try width(StateLine(state: state, palette: palette, size: 15, lineHeight: 22.05))
+                let skipping = try width(SkipPill(state: state, fill: .black, ink: .white))
+                // The card's paddings (14 a side), the tile (64) and its gap (12), the state's gap to Saltar (8).
+                XCTAssertLessThanOrEqual(line + skipping, 351 - 28 - 64 - 12 - 8, "\(language) \(phase.rawValue): cut on the card")
+                guard !state.voiceLayout else { continue }
+                // The island (371 at its narrowest): its sides, the tile (48), the others, and their gaps.
+                let header = try width(StateLine(state: state, palette: palette, size: 14, lineHeight: 20.58))
+                let others = try width(OthersStack(state: state, palette: palette))
+                XCTAssertLessThanOrEqual(
+                    header, 371 - 2 * ExpandedBody.side - 48 - 24 - others, "\(language) \(phase.rawValue): cut in the island")
             }
-        }
-        for phase in [CallState.Phase.working, .speaking] {
-            let state = Self.sample(phase)
-            try save(
-                lock(state, dark: true).grayscale(1).colorMultiply(Color(hex: 0xffc9a3)), "lock-named-tinted-\(phase.rawValue)-es")
-            try save(lock(Self.sample(phase, micOff: true), dark: false), "lock-named-light-mic-off-\(phase.rawValue)-es")
-            try save(
-                lock(state, dark: true).environment(\.isLuminanceReduced, true), "lock-named-always-on-\(phase.rawValue)-es")
         }
     }
 
-    /// Working, speaking and skip.
+    /// Each language's words for resting, working, speaking, can't receive and offline; then skip.
     static let languages = [
-        ("es", "Trabajando", "Hablando", "Saltar"), ("en", "Working", "Speaking", "Skip"),
-        ("de", "Arbeitet", "Spricht", "Überspringen"), ("fr", "Au travail", "Parle", "Passer"),
-        ("hi", "काम कर रहा है", "बोल रहा है", "छोड़ें"), ("it", "Al lavoro", "Sta parlando", "Salta"),
-        ("ja", "作業中", "発話中", "スキップ"), ("ko", "작업 중", "말하는 중", "건너뛰기"),
-        ("pl", "Pracuje", "Mówi", "Pomiń"), ("pt-BR", "Trabalhando", "Falando", "Pular"),
-        ("zh-Hans", "工作中", "正在说话", "跳过"),
+        ("es", ["En reposo", "Trabajando", "Hablando", "No puede recibir", "Desconectada"], "Saltar"),
+        ("en", ["Resting", "Working", "Speaking", "Can't receive", "Offline"], "Skip"),
+        ("de", ["Ruht", "Arbeitet", "Spricht", "Kein Empfang", "Offline"], "Überspringen"),
+        ("fr", ["Au repos", "Au travail", "Parle", "Ne peut pas recevoir", "Hors ligne"], "Passer"),
+        ("hi", ["आराम कर रहा है", "काम कर रहा है", "बोल रहा है", "संदेश नहीं ले सकता", "ऑफ़लाइन"], "छोड़ें"),
+        ("it", ["A riposo", "Al lavoro", "Sta parlando", "Non può ricevere", "Offline"], "Salta"),
+        ("ja", ["休止中", "作業中", "発話中", "受信できません", "オフライン"], "スキップ"),
+        ("ko", ["쉬는 중", "작업 중", "말하는 중", "받을 수 없음", "오프라인"], "건너뛰기"),
+        ("pl", ["W spoczynku", "Pracuje", "Mówi", "Nie może odbierać", "Rozłączona"], "Pomiń"),
+        ("pt-BR", ["Descansando", "Trabalhando", "Falando", "Não pode receber", "Offline"], "Pular"),
+        ("zh-Hans", ["空闲", "工作中", "正在说话", "无法接收", "离线"], "跳过"),
     ]
+
+    /// The pill in the middle of the card, measured in the drawing: the same edges while they speak, while it is transcribed (with
+    /// its × and without) and once it is sent, on the narrowest card, the 17 Pro's and the Pro Max's.
+    func testThePillIsInTheMiddleOfTheCard() throws {
+        for width in [CGFloat(351), 374, 418] {
+            for (phase, cancel) in [(CallState.Phase.listening, true), (.transcribing, true), (.transcribing, false), (.said, false)] {
+                var state = Self.sample(phase)
+                state.canCancelSend = cancel
+                let renderer = ImageRenderer(content: lock(state, dark: false, width: width))
+                renderer.scale = 3
+                let image = try XCTUnwrap(renderer.cgImage)
+                // The pill's middle row: the card's padding, the state's row, half the pill. Light, #eae7f6.
+                let row = Int((14 + 45.09 + VoicePill.height / 2) * 3)
+                let pill = try Self.columns(of: image, row: row, from: 90 * 3) { r, g, b in
+                    abs(r - 0xea) <= 2 && abs(g - 0xe7) <= 2 && abs(b - 0xf6) <= 2
+                }
+                let edges = (CGFloat(try XCTUnwrap(pill.first)) / 3, CGFloat(try XCTUnwrap(pill.last) + 1) / 3)
+                print("pill \(phase.rawValue) cancel=\(cancel) on \(width): \(edges.0)–\(edges.1), middle \((edges.0 + edges.1) / 2)")
+                XCTAssertEqual((edges.0 + edges.1) / 2, width / 2, accuracy: 0.5, "\(phase.rawValue) on \(width)")
+                XCTAssertGreaterThan(edges.1 - edges.0, VoicePill.width - 1, "\(phase.rawValue) on \(width): not the pill")
+            }
+        }
+    }
+
+    /// The columns of `row`, from `from` on, whose colour `matches` (sRGB, 0–255).
+    static func columns(of image: CGImage, row: Int, from: Int, matches: (Int, Int, Int) -> Bool) throws -> [Int] {
+        var pixels = [UInt8](repeating: 0, count: image.width * image.height * 4)
+        let context = try XCTUnwrap(
+            CGContext(
+                data: &pixels, width: image.width, height: image.height, bitsPerComponent: 8, bytesPerRow: image.width * 4,
+                space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
+        context.draw(image, in: CGRect(x: 0, y: 0, width: image.width, height: image.height))
+        return (from..<image.width).filter { x in
+            let at = (row * image.width + x) * 4
+            return matches(Int(pixels[at]), Int(pixels[at + 1]), Int(pixels[at + 2]))
+        }
+    }
 
     func width(_ view: some View) throws -> CGFloat {
         try ImageRenderer(content: view.fixedSize()).uiImage?.size.width ?? 0
@@ -231,7 +233,7 @@ final class RenderTests: XCTestCase {
             for english in [false, true] {
                 let language = english ? "en" : "es"
                 var heights: Set<CGFloat> = []
-                for phase in [CallState.Phase.speaking, .listening, .transcribing, .working, .said, .idle] {
+                for phase in Self.phases {
                     var state = Self.sample(phase)
                     if english { state = Self.english(state) }
                     heights.insert(try save(lock(state, dark: true, width: width), "lock-\(phone)-\(language)-\(phase.rawValue)"))
