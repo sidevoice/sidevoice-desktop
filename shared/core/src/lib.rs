@@ -12,6 +12,7 @@ pub mod logging;
 pub mod platform;
 pub mod rejoin;
 pub mod system_log;
+pub mod thinking;
 pub mod voice;
 
 /// The voice crate itself, for what the app handles of it (the audio devices): its pin is this crate's alone.

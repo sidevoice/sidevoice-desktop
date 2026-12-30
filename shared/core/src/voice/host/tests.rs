@@ -1064,6 +1064,39 @@ impl super::CallActivity for Told {
     fn ended(&self) {
         self.said.lock().unwrap().push("end");
     }
+
+    fn heard(&self, heard: bool) {
+        self.said.lock().unwrap().push(if heard { "heard" } else { "quiet" });
+    }
+}
+
+#[test]
+fn the_app_hears_when_anyone_is_heard_on_a_call_and_when_nobody_is_any_more() {
+    use sidevoice_voice::{CallState, Listening, Microphone, PlaybackState, TurnEvent, VoiceEvent};
+    let told = Arc::new(Told::default());
+    let active = Arc::new(super::ActiveCalls::default());
+    active.observe(Arc::clone(&told) as Arc<dyn super::CallActivity>);
+    let started = |id: &str| VoiceEvent::Turn(TurnEvent::Started { turn_id: id.into(), started_at: 1 });
+    let over = |id: &str| VoiceEvent::Turn(TurnEvent::Cancelled { turn_id: id.into(), merged: true });
+    let speaker = |playback| {
+        let (listening, microphone) = (Listening::Listening, Microphone::Live);
+        VoiceEvent::State(CallState { listening, recognising: 0, playback, microphone })
+    };
+    let (mut one, mut other) = (super::Heard::new(Arc::clone(&active)), super::Heard::new(Arc::clone(&active)));
+    // A turn joined into the next, and the agent aloud over its end: one stretch, across both calls.
+    one.event(&speaker(PlaybackState::Synthesizing));
+    one.event(&started("a"));
+    one.event(&started("b"));
+    one.event(&over("a"));
+    other.event(&speaker(PlaybackState::Playing));
+    one.event(&over("b"));
+    assert_eq!(*told.said.lock().unwrap(), ["heard"]);
+    other.event(&speaker(PlaybackState::Idle));
+    assert_eq!(*told.said.lock().unwrap(), ["heard", "quiet"]);
+    // A call that is gone in the middle of a turn leaves nobody heard.
+    one.event(&started("c"));
+    drop(one);
+    assert_eq!(*told.said.lock().unwrap(), ["heard", "quiet", "heard", "quiet"]);
 }
 
 #[test]
