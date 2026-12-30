@@ -1001,7 +1001,8 @@ What is this app's own:
 `window.__sidevoiceHost.host.machines` sends what the page asks of a paired machine besides the call: pairing, its state,
 its conversations, its settings. The page does not `fetch` a machine: a browser's request cannot be told to accept one key
 and no other, and a machine's own address has no certificate an authority vouches for. This computer's own core
-(`http://127.0.0.1`) is the exception: nothing is on the way, and the page asks it itself.
+(`http://127.0.0.1`, at the address the app gives for the launch) is the exception: nothing is on the way, and the page asks
+it itself.
 
 `request({url, machine, method, headers, body, timeout}, signal?)`: `machine` is the paired machine's fingerprint (the
 SHA-256 of its public key, from the pairing or its code), `headers` `[[name, value]]`, `body` text, `timeout` in
@@ -1013,6 +1014,7 @@ followed. It rejects with a `key` when nothing came back:
 | `machine_address` | nothing may be sent there: not `https`, this computer, or a machine's own address and no fingerprint |
 | `machine_unreachable` | nobody answered |
 | `machine_untrusted` | something answered and could not prove it is the machine |
+| `machine_uncertified` | a public name answered with a certificate the system does not trust: perhaps the machine itself, which has none for a name |
 | `machine_unencrypted` | something answered without encryption: a Sidevoice from before it had any, or something in between |
 | `machine_timeout` | no answer in the time given |
 | `machine_interrupted` | the answer broke off, or passed what the app takes (16 MB) |
@@ -1023,14 +1025,14 @@ from the address alone, before anything is connected):
 
 | Address | What it must prove |
 |---|---|
-| loopback (`127.0.0.0/8`, `::1`, `localhost`) | nothing: it is this computer, and the only place anything goes plain |
-| an IP address; a name without a dot; a name under `.local`, `.localhost`, `.lan`, `.home`, `.internal`, `.localdomain`, `.home.arpa` | TLS 1.3, and that it holds the paired machine's key: its certificate's key has the pairing's fingerprint **and** signed this handshake. The certificate's names, dates and issuer say nothing and are not read |
+| loopback (`127.0.0.0/8`, `::1`, `localhost`) with `machine` null, for the call's link alone | nothing: it is this computer's own core, and the only place anything goes plain |
+| an IP address, loopback included (a tunnel to the machine); a name without a dot; a name under `.local`, `.localhost`, `.lan`, `.home`, `.internal`, `.localdomain`, `.home.arpa` | TLS 1.3, and that it holds the paired machine's key: its certificate's key has the pairing's fingerprint **and** signed this handshake. The certificate's names, dates and issuer say nothing and are not read |
 | any other name | a certificate the system trusts for it, as for any site: it is somebody's server in front of the machine, a proxy of the person's own, and it reads what passes. The page says so |
 
 Nothing is sent before the proof, every connection proves it again (no TLS session is resumed), and a failure is an answer
 for the person, never a reason to try another way. TLS is rustls on every system (`platform/net/bundled.rs`); each
-system's file (`platform/net/<os>.rs`) is where one with its own would answer instead. The attack tests
-(`platform/net/tests.rs`) run with the crate's.
+system's file (`platform/net/<os>.rs`) is where one with its own would answer instead. Its tests are
+`platform/net/tests.rs`.
 
 **What keeps a missed request from leaving in the clear**: the page's security policy (`security.csp` in both
 `tauri.conf.json`) lets it connect to the app and, on the desktop, to this computer; Android's network security config
@@ -1047,7 +1049,8 @@ browser's. Nothing of a request is logged.
 protocol over (sidevoice-core `server/call`), opened, kept and read by the app instead of the page. Every app offers
 it (the desktop and the phone alike). The page never opens its own call socket where it is offered; in a browser the
 page keeps its own websocket. The seam is sidevoice-web's `CallLink` (`apps/web/src/host/types.ts`): `open(url,
-protocols, machine)` (`machine`: the paired machine's fingerprint) answers a socket with the part of a browser's `WebSocket` the call uses (`readyState` and its numbers,
+protocols, machine)` (`machine`: the paired machine's fingerprint, or null for this computer's own core) answers a socket with the part of a
+browser's `WebSocket` the call uses (`readyState` and its numbers,
 `send`, `close`, `onopen`, `onmessage`, `onerror`, `onclose`), so the page drives the app's link exactly as it drives
 a browser's socket, and the core sees the same protocol from either.
 
@@ -1087,7 +1090,8 @@ are let go; sends and the close reach the room in the order asked. `close(code, 
 it: a code is 1000 or 3000–4999 (else `InvalidAccessError`), a reason at most 123 bytes of UTF-8 (else `SyntaxError`);
 `close()` with neither sends a close frame without a code (the room reads 1005 and parks the call, as when a browser's
 page unloads), and a reason without a code is 1000. The device's token travels in its subprotocols, so the other end proves itself first, by the
-rule of "The machine requests" (above): `ws://` opens to this computer only, and `wss://` to a machine that holds the paired
+rule of "The machine requests" (above): `ws://` opens only to this computer's own core (`machine` null: every core lists `http://127.0.0.1` in its codes, and another
+machine's is not this computer), and `wss://` to a machine that holds the paired
 key, or to a public name the system trusts (rustls-platform-verifier, set up on Android by the mobile app, `platform/tls`).
 The socket carries the asking page's `Origin`, as its own websocket would (`tauri://localhost`, `http://tauri.localhost`: the local
 host's proxy refuses an upgrade without an app origin, so a link without one never reached this computer's core), and the page's language as `Accept-Language`

@@ -77,7 +77,8 @@ pub type LinkEvents = Arc<dyn Fn(Value) + Send + Sync>;
 pub struct LinkRequest {
     /// `wss://`, or `ws://` to this computer (`platform::net` says which address is trusted how).
     pub url: String,
-    /// The fingerprint of the paired machine: what an address of its own must prove before anything is sent.
+    /// The fingerprint of the paired machine: what an address of its own must prove before anything is sent. None for this
+    /// computer's own core.
     pub machine: Option<String>,
     /// The subprotocols the socket offers (the core's `sidevoice` and the device's token, `sidevoice.token.…`).
     pub protocols: Vec<String>,
@@ -104,7 +105,7 @@ const BAD_URL: LinkRefusal =
     LinkRefusal { key: "call_link_url", message: "A call link opens a ws:// or wss:// address." };
 const INSECURE: LinkRefusal = LinkRefusal {
     key: "call_link_insecure",
-    message: "A call link opens ws:// only to this computer, and a machine's own address only with its fingerprint.",
+    message: "A call link opens ws:// only to this computer's own core, and a machine's own address only with its fingerprint.",
 };
 const BAD_CODE: LinkRefusal =
     LinkRefusal { key: "call_link_close_code", message: "A call link closes with 1000 or a code from 3000 to 4999." };

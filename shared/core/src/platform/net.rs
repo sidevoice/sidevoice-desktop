@@ -4,7 +4,8 @@
 //! **Which address is trusted how** is decided here, from the address alone ([`trust`]), before anything is connected, and
 //! never again after a failure:
 //!
-//! - a **loopback** address is this computer: plain (`http`, `ws`), the only place anything is;
+//! - a **loopback** address asked for with no machine's key is this computer: plain (`http`, `ws`), the only place anything
+//!   is. With the key of a machine it is a way to that machine (a tunnel), and must prove the key as any other;
 //! - an **IP address**, a name without a dot, or a name no public authority can vouch for (`.local`, `.lan`, …) is the
 //!   machine itself: TLS 1.3 in which the machine proves, by signing the handshake, that it holds the key the person paired
 //!   with (its fingerprint). Nothing else is looked at (names, dates, authorities), and nothing else will do;
@@ -75,6 +76,9 @@ pub enum NetError {
     Unreachable,
     /// Something answered and could not prove it is the machine.
     Untrusted,
+    /// A public name answered with a certificate the system does not trust: the machine itself perhaps, which has none for a
+    /// name.
+    Uncertified,
     /// Something answered without encryption: a Sidevoice from before it had any, or somebody in between.
     Unencrypted,
     /// No answer in the time given.
@@ -90,9 +94,20 @@ impl NetError {
             Self::Address => "machine_address",
             Self::Unreachable => "machine_unreachable",
             Self::Untrusted => "machine_untrusted",
+            Self::Uncertified => "machine_uncertified",
             Self::Unencrypted => "machine_unencrypted",
             Self::Timeout => "machine_timeout",
             Self::Interrupted => "machine_interrupted",
+        }
+    }
+}
+
+impl NetError {
+    /// The same failure where the system's certificates were to vouch for a public name.
+    fn under(self, trust: Trust) -> Self {
+        match (self, trust) {
+            (Self::Untrusted, Trust::System) => Self::Uncertified,
+            _ => self,
         }
     }
 }
@@ -142,13 +157,15 @@ pub async fn send(request: Request) -> Result<Response, NetError> {
         return Err(NetError::Address);
     }
     let timeout = request.timeout;
-    tokio::time::timeout(timeout, Native::send(request, url, trust)).await.unwrap_or(Err(NetError::Timeout))
+    let answer =
+        tokio::time::timeout(timeout, Native::send(request, url, trust)).await.unwrap_or(Err(NetError::Timeout));
+    answer.map_err(|error| error.under(trust))
 }
 
-/// Opens a websocket: `wss`, or `ws` to this computer.
+/// Opens a websocket: `wss`, or `ws` to this computer's own core, which is asked for with no machine's key.
 pub async fn open_socket(request: SocketRequest) -> Result<Socket, NetError> {
     let (url, trust) = checked(&request.url, "wss", request.machine.as_deref())?;
-    Native::open_socket(request, url, trust).await
+    Native::open_socket(request, url, trust).await.map_err(|error| error.under(trust))
 }
 
 /// Whether [`open_socket`] would connect to `url` at all, without trying: for refusing a command at once.
@@ -160,7 +177,12 @@ pub fn socket_allowed(url: &str, machine: Option<&str>) -> Result<(), NetError> 
 /// (`http`, `ws`) to this computer.
 fn checked(url: &str, secure: &str, machine: Option<&str>) -> Result<(Url, Trust), NetError> {
     let url = Url::parse(url).map_err(|_| NetError::Address)?;
-    let trust = trust(&url, machine.and_then(Fingerprint::parse)).ok_or(NetError::Address)?;
+    let key = machine.and_then(Fingerprint::parse);
+    let trust = trust(&url, key).ok_or(NetError::Address)?;
+    // The loopback address a machine lists is its own view of itself: here it would be somebody else.
+    if trust == Trust::Loopback && machine.is_some() {
+        return Err(NetError::Address);
+    }
     let plain = secure.strip_suffix('s').unwrap_or(secure);
     let scheme = if trust == Trust::Loopback { plain } else { secure };
     if url.scheme() != scheme {

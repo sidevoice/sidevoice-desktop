@@ -158,16 +158,15 @@ async fn a_machine_with_another_key_is_refused_before_it_is_told_anything() {
     assert_eq!(told.text(), "");
 }
 
-/// The certificate is public: whoever connected to the machine has it. Only the machine can sign with its key.
+/// The certificate is public. Only the machine can sign with its key.
 #[tokio::test]
 async fn the_machines_certificate_with_another_key_is_refused_before_it_is_told_anything() {
-    let (paired, attacker) = (Machine::new(), Machine::new());
-    let (port, told) = stand_in(Some(tls(&paired.certificate, &attacker.key)), OK).await;
+    let (paired, other) = (Machine::new(), Machine::new());
+    let (port, told) = stand_in(Some(tls(&paired.certificate, &other.key)), OK).await;
     assert_eq!(both(port, &paired.fingerprint()).await, (Err(NetError::Untrusted), Err(NetError::Untrusted)));
     assert_eq!(told.text(), "");
 }
 
-/// Somebody in the middle who takes the TLS away and answers as the machine would without it.
 #[tokio::test]
 async fn an_answer_without_encryption_is_refused_and_never_followed() {
     let paired = Machine::new();
@@ -193,6 +192,8 @@ fn nothing_is_plain_but_this_computer() {
     for host in ["localhost", "LOCALHOST.", "127.0.0.1", "127.9.9.9", "[::1]", "[::ffff:127.0.0.1]", "0x7f.1"] {
         let url = format!("ws://{host}:10829/");
         assert_eq!(checked(&url, "wss", None).map(|(_, trust)| trust), Ok(Trust::Loopback), "{url}");
+        // The address another machine gives of itself is not this computer.
+        assert_eq!(checked(&url, "wss", Some(&machine)).err(), Some(NetError::Address), "{url}");
     }
     // A request of the page's is never plain, to this computer either.
     assert_eq!(checked("ftp://127.0.0.1/", "https", None).err(), Some(NetError::Address));
@@ -237,6 +238,22 @@ fn an_address_of_the_machines_own_is_never_trusted_by_its_certificate() {
         assert_eq!(trusted(public, Some(&machine)), Ok(Trust::System), "{public}");
         assert_eq!(trusted(public, None), Ok(Trust::System), "{public}");
     }
+}
+
+#[tokio::test]
+async fn a_public_name_without_a_trusted_certificate_is_not_said_to_be_somebody_else() {
+    let machine = Machine::new();
+    let key = Trust::Key(Fingerprint::parse(&machine.fingerprint()).unwrap());
+    // The machine itself, reached by a name of the internet's: its certificate is its own.
+    let (port, told) = stand_in(Some(tls(&machine.certificate, &machine.key)), OK).await;
+    let url = format!("https://127.0.0.1:{port}/api/device/pair");
+    let asked = request(url.clone(), &machine.fingerprint());
+    let refused = Native::send(asked, Url::parse(&url).unwrap(), Trust::System).await.err().unwrap();
+    assert_eq!(refused.under(Trust::System), NetError::Uncertified);
+    assert_eq!(told.text(), "");
+    assert_eq!(NetError::Untrusted.under(Trust::System).key(), "machine_uncertified");
+    assert_eq!(NetError::Untrusted.under(key).key(), "machine_untrusted");
+    assert_eq!(NetError::Unreachable.under(Trust::System), NetError::Unreachable);
 }
 
 #[tokio::test]
