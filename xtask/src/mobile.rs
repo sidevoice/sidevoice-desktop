@@ -13,7 +13,7 @@
 //! - `mobile generated android|ios`: `generate`, then the committed project must be what it wrote (CI, every pull
 //!   request): a difference means an input or the CLI changed and the project was not regenerated and committed.
 //! - `mobile build android|ios`: the app as a pull request builds it, unsigned: Android's universal release APK (arm64-v8a and armeabi-v7a), and
-//!   the iOS app for the simulator (no signing, so no secret), into dist/; told what build it is (`host.build`: a nightly on CI, `dev` elsewhere, `SIDEVOICE_BUILD_CHANNEL` overrides; mobile/tauri/build.rs). Needs the SDK and NDK, or macOS with Xcode. The
+//!   the iOS app for the simulator (no signing, so no secret), into dist/; told what build it is (`host.build`: a nightly on CI, a release from a release tag, `dev` elsewhere, `SIDEVOICE_BUILD_CHANNEL` overrides; mobile/tauri/build.rs) and read back for it (release.rs). Needs the SDK and NDK, or macOS with Xcode. The
 //!   Android APK is also checked for 16 KB pages, which Google Play requires (`mobile check-16kb [APK]` is that check alone),
 //!   and the iOS app for what it declares to Apple: the privacy manifest and the export compliance (`mobile check-ios [APP]`
 //!   is that check alone, ios.rs).
@@ -28,12 +28,13 @@
 //!   computer: `#![cfg(mobile)]`).
 //! - `mobile sign android`: sign.rs.
 //! - `mobile test android`: the Kotlin library's JVM unit tests, in the generated project (after a build).
-//! - `mobile testflight --build-number N`: the signed iOS archive uploaded to TestFlight, by hand from main, its symbols kept
+//! - `mobile testflight --build-number N`: the signed iOS archive uploaded to App Store Connect, a nightly from main or a release from its tag, its symbols kept
 //!   (testflight.rs).
 //! - `mobile symbols --build-number N`: that archive unsigned and not uploaded, for its symbols only (testflight.rs).
 
 pub mod check;
 pub mod ios;
+pub mod release;
 pub mod sign;
 pub mod testflight;
 
@@ -74,15 +75,19 @@ fn tauri(args: &[&str]) -> Cmd {
         .env("TAURI_APP_PATH", repo().join("mobile/tauri"))
 }
 
-/// The channel a mobile build is: `SIDEVOICE_BUILD_CHANNEL` if set (`release`, `nightly` or `dev`), else `nightly` on a CI
-/// runner (every mobile build CI makes is a nightly: the TestFlight upload, the signed APK, the pull request's checks;
-/// D-MOBILE-CHANNELS), else `dev` (a laptop's is never a release).
+/// The channel a mobile build is: `SIDEVOICE_BUILD_CHANNEL` if set (`release`, `nightly` or `dev`), else what a CI runner's
+/// ref says ([`release::channel_of`]; D-MOBILE-CHANNELS), else `dev` (a laptop's is never a release). A release is refused
+/// unless it is made from what a release must be ([`release::check`]).
 fn build_channel() -> Result<Channel> {
-    match std::env::var("SIDEVOICE_BUILD_CHANNEL") {
-        Ok(name) if !name.is_empty() => Channel::parse(&name),
-        _ if util::in_ci() => Ok(Channel::Nightly),
-        _ => Ok(Channel::Dev),
+    let channel = match std::env::var("SIDEVOICE_BUILD_CHANNEL") {
+        Ok(name) if !name.is_empty() => Channel::parse(&name)?,
+        _ if util::in_ci() => release::channel_of(&std::env::var("GITHUB_REF").unwrap_or_default()),
+        _ => Channel::Dev,
+    };
+    if channel == Channel::Release {
+        release::check()?;
     }
+    Ok(channel)
 }
 
 /// What this build is, as the app's build script reads it (`host.build`, mobile/tauri/build.rs): the variables for the
@@ -371,7 +376,7 @@ pub fn bundle(version_code: &str) -> Result<()> {
     drop(libs);
     let aab = repo().join("mobile/tauri/gen/android").join(UNSIGNED_AAB);
     fs::copy(&aab, unsigned_aab()).map_err(|e| format!("{}: {e}", aab.display()))?;
-    Ok(())
+    release::check_android(&unsigned_aab(), ANDROID_TARGETS.len(), build_channel()?)
 }
 
 /// Where the Android project takes the native libraries it packages beside the app's own (`jniLibs/<abi>/`; git ignores
@@ -547,7 +552,8 @@ pub fn build(name: &str) -> Result<()> {
             let apk = repo().join("mobile/tauri/gen/android").join(UNSIGNED_APK);
             let to = unsigned_apk();
             fs::copy(&apk, &to).map_err(|e| format!("{}: {e}", apk.display()))?;
-            check::check_16kb(&to)
+            check::check_16kb(&to)?;
+            release::check_android(&to, ANDROID_TARGETS.len(), build_channel()?)
         }
         _ => {
             let libs = AppBuildLibs::hold(name, &["aarch64-apple-ios-sim"])?;
@@ -556,6 +562,8 @@ pub fn build(name: &str) -> Result<()> {
             let build = repo().join("mobile/tauri/gen/apple/build");
             let app = find_app(&build, 3).ok_or_else(|| format!("no .app below {}", build.display()))?;
             ios::check_app(&app)?;
+            let executable = util::read_bytes(&app.join("Sidevoice"))?;
+            release::check_executable(&executable, "the simulator app", build_channel()?)?;
             // The app is a directory with symbolic links in it: zip keeps them (`-y`).
             Cmd::new("zip")
                 .args(["-qry"])

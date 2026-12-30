@@ -4,7 +4,7 @@
 //! its idle minutes. The commands that reach it from the page, and the engine it takes its models from, are in
 //! `voice.rs`.
 
-use std::collections::{HashMap, VecDeque};
+use std::collections::{HashMap, HashSet, VecDeque};
 use std::future::Future;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, OnceLock, Weak};
@@ -13,12 +13,13 @@ use std::time::Duration;
 use super::carry::{CarriedTurn, Carry, OpenTurns, TRANSCRIPTION_WAIT};
 use super::meters::Meters;
 use super::{self as choice, VoiceSettings};
+use crate::call_link::RoomWord;
 use futures_util::StreamExt;
 use serde::Serialize;
 use serde_json::{json, Value};
 use sidevoice_voice::{
-    AudioIo, Events, InputPort, Listening, NativeDevices, SayCancel, SayEvent, SayOptions, SayOutcome,
-    SharedNativeAudio, StartOptions, StopReason, Take, VoiceCall, VoiceEvent,
+    AudioIo, Events, InputPort, Listening, NativeDevices, PlaybackState, SayCancel, SayEvent, SayOptions, SayOutcome,
+    SharedNativeAudio, StartOptions, StopReason, Take, TurnEvent, VoiceCall, VoiceEvent,
 };
 use tokio::sync::oneshot;
 use tokio::task::JoinHandle;
@@ -68,6 +69,10 @@ pub trait CallActivity: Send + Sync + 'static {
     fn starting(&self) -> Result<(), String>;
     /// The last call's audio has stopped.
     fn ended(&self);
+    /// Someone is heard on a call, the person in a turn or the agent aloud (`true`), or nobody is any more.
+    fn heard(&self, _heard: bool) {}
+    /// The room said `word` over call link `link` (`crate::call_link`), whether or not the page runs to read it.
+    fn room_said(&self, _link: u64, _word: RoomWord) {}
 }
 
 /// An app with nothing to do around its calls (the desktop: its audio is the system's to share).
@@ -86,6 +91,8 @@ impl CallActivity for NoCallActivity {
 #[derive(Default)]
 pub struct ActiveCalls {
     running: Mutex<usize>,
+    /// How many calls someone is heard on ([`Heard`]).
+    heard: Mutex<usize>,
     activity: OnceLock<Arc<dyn CallActivity>>,
 }
 
@@ -116,6 +123,56 @@ impl ActiveCalls {
                 activity.ended();
             }
         }
+    }
+}
+
+/// Whether someone is heard on one call: the person, from a turn's start to its words (a pause in it included), or the agent
+/// while its voice sounds. The app is told when the first call has someone and when the last has nobody; a call that is gone
+/// has nobody.
+struct Heard {
+    active: Arc<ActiveCalls>,
+    turns: HashSet<String>,
+    playing: bool,
+    told: bool,
+}
+
+impl Heard {
+    fn new(active: Arc<ActiveCalls>) -> Heard {
+        Heard { active, turns: HashSet::new(), playing: false, told: false }
+    }
+
+    fn event(&mut self, event: &VoiceEvent) {
+        match event {
+            VoiceEvent::Turn(TurnEvent::Started { turn_id, .. }) => {
+                self.turns.insert(turn_id.clone());
+            }
+            VoiceEvent::Turn(TurnEvent::Finished { turn_id, .. } | TurnEvent::Cancelled { turn_id, .. }) => {
+                self.turns.remove(turn_id);
+            }
+            VoiceEvent::State(state) => self.playing = state.playback == PlaybackState::Playing,
+            _ => return,
+        }
+        self.tell(self.playing || !self.turns.is_empty());
+    }
+
+    fn tell(&mut self, heard: bool) {
+        if std::mem::replace(&mut self.told, heard) == heard {
+            return;
+        }
+        let mut calls = self.active.heard.lock().unwrap();
+        let before = *calls > 0;
+        *calls = if heard { *calls + 1 } else { calls.saturating_sub(1) };
+        if before != (*calls > 0) {
+            if let Some(activity) = self.active.activity.get() {
+                activity.heard(heard);
+            }
+        }
+    }
+}
+
+impl Drop for Heard {
+    fn drop(&mut self) {
+        self.tell(false);
     }
 }
 
@@ -1004,9 +1061,11 @@ fn forward(
     let page_shown = Arc::clone(&kept.page_shown);
     spawn_in_span(async move {
         let mut meters = Meters::default();
+        let mut heard = Heard::new(Arc::clone(&ended.active));
         // Whether the call's first idle is still to come: the one before it goes on ([`Ended`]).
         let mut first_idle = true;
         while let Some(event) = events.next().await {
+            heard.event(&event);
             if let VoiceEvent::Turn(turn) = &event {
                 kept.open.seen(turn, !kept.carrying.load(Ordering::SeqCst));
             }
