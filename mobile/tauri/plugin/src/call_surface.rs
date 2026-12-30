@@ -1,6 +1,5 @@
 //! What the call's own surfaces show (docs/MOBILE.md → "The call surface"): the iOS Live Activity (Lock Screen and Dynamic
-//! Island) and Android's ongoing call notification, drawn by the app itself rather than by the system's call (CallKit,
-//! Telecom: off by default, D-NO-CALLKIT-DEFAULT). One snapshot feeds both, [`CallSurface`], inside the [`CallDetails`] the
+//! Island) and Android's ongoing call notification, drawn by the app itself. One snapshot feeds both, [`CallSurface`], inside the [`CallDetails`] the
 //! call's service is started and updated with ([`crate::update_call_service`], on every change).
 //!
 //! - **The words** are the page's, already in its language: the native side never words the call's states or buttons.
@@ -381,7 +380,7 @@ fn details_json(details: &CallDetails, refresh: bool) -> String {
     .unwrap_or_default()
 }
 
-/// Starts the surface the system draws apart from the call's service (iOS: the Live Activity) for the app's own call shown
+/// Starts the surface the system draws apart from the call's service (iOS: the Live Activity) for the call shown
 /// as `details`; what the person asks for on it is reported to `events` as [`CallEvent::Action`].
 pub(crate) fn start_surface(details: &CallDetails, events: CallEvents) {
     platform::start(

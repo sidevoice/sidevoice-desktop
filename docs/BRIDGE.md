@@ -295,7 +295,7 @@ process (memory pressure, a crash). The call is the person's, so the app joins i
   turn), and each turn finished with words is kept instead of being told to a page (`voice::carry`, keyed by loss N and the
   conversation; at most 8, for 10 minutes).
 - **The gap keeps the call up.** While loss N is waited for, the call's service (Android's foreground service, the Live Activity,
-  CallKit's or Telecom's call) is *not* ended and the audio session is not given back when the old page's audio stops
+  Telecom's call) is *not* ended and the audio session is not given back when the old page's audio stops
   (`PhoneCall::gap`): the call does not look hung up, iOS does not suspend the app for having no audio, and Android's
   foreground service, which cannot be started again from the background, is still there. Any hang-up in the gap (a surface,
   the system's call, a car or headset) is the person's: loss N is forgotten with what was carried, and no page joins it.
@@ -1206,7 +1206,7 @@ interface HeadsetStatus {
   press: "mute" | "oneTurn" | "skip" | "none";
   doublePress: "mute" | "oneTurn" | "skip" | "none" | null;   // the system's next track; null: this path cannot send one (not on macOS)
   outsideCall: "leave" | "join";                               // "leave" (always, today)
-  managedBySystem?: boolean;                                            // true: the system's call holds the headset (CallKit, Telecom): the system mutes, and the page shows the rows read-only
+  managedBySystem?: boolean;                                            // true: the system's call holds the headset (Android's Telecom): the system mutes, and the page shows the rows read-only
   actions?: { press?: HeadsetPress[]; doublePress?: HeadsetPress[] };   // what each press can do here; absent (or a press absent from it): every action
 }
 type HeadsetPress = "mute" | "oneTurn" | "skip" | "none";
@@ -1327,7 +1327,7 @@ line and no double press; a choice an earlier build kept stays in the file, and 
 its settings, and acts through the room's commands (`toggle-mute`, `one-turn`, `skip-reply`). It is delivered as the desktop's is: the single
 press is the system's play/pause (and the AirPods stem), the double press the system's next track (docs/MEDIA_CONTROLS.md).
 
-When the call in progress is the system's (CallKit, Telecom; the nightly developer option "Treat calls as system calls" decides what the next call is, and a call the system refused is the app's own, so the option changing mid-call changes nothing of this one), the system's call holds the headset: `get()` adds
+When the call in progress is the system's (Android's Telecom; the nightly developer option "Treat calls as system calls" decides what the next call is, and a call the system refused is the app's own, so the option changing mid-call changes nothing of this one), the system's call holds the headset: `get()` adds
 `headset.managedBySystem: true`, the system mutes whatever was chosen, the double press does nothing, and `setHeadset` is refused
 `bad_request`. The page shows the rows disabled with its own note. `subscribe` hears what the page set with `setHeadset` and the
 developer option's change. `headset.nonDefaultAddsCard: true` was reported by iOS builds that showed Now Playing beside the Live Activity (a choice other than the defaults added a playback card); no build reports it now, and the page still says so for one that does. The command behind it: `global_shortcuts {action: "get"}` or `{action: "headset", headset}`.
@@ -1398,7 +1398,7 @@ The mobile app reports it as well (`mobile/tauri/src/bridge.rs` `build`, `mobile
 variables `cargo xtask mobile build` sets (`SIDEVOICE_BUILD_CHANNEL`, `_COMMIT`, `_DATE`): `nightly` on CI (the TestFlight
 upload, the signed APK and the pull request builds, D-MOBILE-CHANNELS), `dev` elsewhere, `release` only when told; `version`
 is the app's own (`mobile/tauri/tauri.conf.json`), with the nightly's `commit` and `date`. There is no `updater` on a phone; its
-`debug` (below) has one switch.
+`debug` (below) has one switch on Android and none on iOS.
 
 ## The developer options
 
@@ -1408,7 +1408,7 @@ is compiled only into a nightly or a dev build (the `sidevoice_debug_options` cf
 `debug_options` command exists but refuses `bad_request`, and nothing touches WebKit's private API.
 
 ```ts
-type DebugSwitch = "inspectable" | "compositingBorders" | "repaintCounters" | "systemCall"; // systemCall: the phone's
+type DebugSwitch = "inspectable" | "compositingBorders" | "repaintCounters" | "systemCall"; // systemCall: Android's
 host.debug?: {
   /** The switches this platform has (all three on macOS, none elsewhere); the page hides the others. */
   readonly available: readonly DebugSwitch[];
@@ -1434,9 +1434,9 @@ the webviews (docs/MACOS.md); `compositingBorders` and `repaintCounters` are Web
 and offered only where WebKit provides their setters. All three are put on the room and the card as each is created and on each
 change. Windows and Linux: `available` is empty (Chromium's paint flags need a relaunch; no WebKitGTK binding is wired).
 **The phone** (`mobile/tauri/js/mobile-bridge.js`, `mobile/tauri/src/developer_options.rs`) has the same member with one switch,
-`systemCall`: `available` is `["systemCall"]`, and `host.debug` is absent in a release. `systemCall` ("Treat calls as system
-calls", docs/MOBILE.md → "The system's call") is off by default: the room's call is the app's own, with no CallKit provider
-on iOS and no Telecom registration on Android; on, the call is a CallKit or a Core-Telecom call. It is kept in the app's own
+`systemCall`, on Android only: `available` is `["systemCall"]` there and empty on iOS, and `host.debug` is absent in a release.
+`systemCall` ("Treat calls as system calls", docs/MOBILE.md → "The system's call") is off by default: the room's call is the
+app's own, with no Telecom registration; on, the call is a Core-Telecom call. It is kept in the app's own
 files, read when each call starts, and read again by the page as it loads (`{action: "get"}`, so a reload shows the live state) and set through the app's own command `developer_options` (same arguments and answer as
 `debug_options`; the app's one window only, `capabilities/main.json`), refused `bad_request` in a release.
 

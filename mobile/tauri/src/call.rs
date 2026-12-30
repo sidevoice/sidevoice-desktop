@@ -2,9 +2,9 @@
 //! presses the green call button and ends at the red hang-up button.
 //!
 //! - **The room's call** (the page reports it joined, `call_state`) is the app's own call for exactly that long (on Android
-//!   the call's foreground service; on iOS nothing but the audio session), and a phone call of the system's own only while
-//!   the nightly developer option "Treat calls as system calls" is on (D-NO-CALLKIT-DEFAULT, `developer_options.rs`: a
-//!   CallKit call on iOS; on Android the service's self-managed Telecom call). It starts when the page says the call is joined (a press
+//!   the call's foreground service; on iOS the audio session and the Live Activity), and, on Android, a phone call of the
+//!   system's own only while the nightly developer option "Treat calls as system calls" is on (`developer_options.rs`: the
+//!   service's self-managed Telecom call). It starts when the page says the call is joined (a press
 //!   of the green button, so the app is in front, as Android requires), and ends when it says it is not (the red button, the page reloading, the app quitting).
 //!   The system's call ending on its own (the person hung up from the system's screens, the notification, a headset or a
 //!   car kit, removed the app from the recents list, or the system ended it) hangs up the call on the page, as the red
@@ -14,12 +14,10 @@
 //!   first voice call's audio opens until the last one's has stopped (iOS; declared at the app's start, so that opening the
 //!   app interrupts no other app's audio). Every voice call counts here, a try in Settings too: it plays and records as
 //!   well. While the room's call is a system's call, the first voice call's audio waits for the system to make the call's
-//!   audio ready: on iOS CallKit activates and deactivates the session (Apple's rule for a CallKit call); on Android
-//!   Telecom makes the call active and settles its route (the communication mode and the loudspeaker), which would cut
-//!   off any stream opened before (an AAudio disconnect at the call's start).
+//!   audio ready: Telecom makes the call active and settles its route (the communication mode and the loudspeaker), which
+//!   would cut off any stream opened before (an AAudio disconnect at the call's start).
 //! - **The system taking the audio away** (D-AUDIO-FOCUS: a phone call, an alarm, another app that plays; iOS: the audio
-//!   session is interrupted, Android: the call's audio focus is lost; and the system's call put on hold, CallKit's or
-//!   Telecom's): the conversation pauses while it lasts and resumes when it ends; it never hangs up on its own. Pausing is the page's mute, so that the page shows the call muted, and
+//!   session is interrupted, Android: the call's audio focus is lost; and the system's call put on hold): the conversation pauses while it lasts and resumes when it ends; it never hangs up on its own. Pausing is the page's mute, so that the page shows the call muted, and
 //!   the agent's playback held ([`AppHost::pause_playback`]); resuming gives the mute back as it was (a person who had
 //!   muted themselves stays muted).
 use std::collections::BTreeSet;
@@ -30,10 +28,9 @@ use crate::hold::{focus_signal, Effect, Hold, Signal, Source};
 use crate::platform::interruption::{self, Interruption};
 use crate::platform::{audio_session, loudspeaker};
 use sidevoice_mobile_plugin::{
-    call_activates_audio, call_replaces_media_controls, clear_stills, end_surface_now,
-    forget_stills, refresh_call_service, request_call_focus, save_still, start_call_service,
-    stop_call_service, update_call_service, CallDetails, CallEvent, CallSurface, StopReason,
-    SurfaceAction,
+    call_replaces_media_controls, clear_stills, end_surface_now, forget_stills,
+    refresh_call_service, request_call_focus, save_still, start_call_service, stop_call_service,
+    update_call_service, CallDetails, CallEvent, CallSurface, StopReason, SurfaceAction,
 };
 use sidevoice_shared::app::{AppHost, CallActivity};
 use sidevoice_shared::rejoin::{Gone, Rejoin, Report};
@@ -83,10 +80,9 @@ pub fn configure() -> Result<SessionMode, String> {
     declared
 }
 
-/// How long the first voice call's audio waits for the system to make its call's audio ready (CallKit and Telecom answer in
-/// well under a second; Android's call service reports ready by itself before this, Telecom or not). Past it the voice
-/// call is refused (`audio-session-activate-failed`): the session is CallKit's to activate while its call lasts, never the
-/// app's.
+/// How long the first voice call's audio waits for the system to make its call's audio ready (Telecom answers in well under
+/// a second; the call service reports ready by itself before this, Telecom or not). Past it the voice call is refused
+/// (`audio-session-activate-failed`).
 const SYSTEM_AUDIO_LIMIT: Duration = Duration::from_secs(5);
 
 /// What quitting gives the call's surface to end, then the call's service to stop (`RoomCall::end`); the rest of the exit
@@ -112,7 +108,7 @@ struct Audio {
     declared: Option<SessionMode>,
     /// Whether a voice call has audio open: the session is active.
     open: bool,
-    /// The system's call, where the system makes its audio ready ([`call_activates_audio`]).
+    /// The system's call, by whether its audio is ready.
     system: SystemAudio,
     /// A call lost with its page waits for the next one to join it (`sidevoice_shared::rejoin`): the session is not given back
     /// when the old page's last audio stops, so that the app is not suspended (iOS) in the seconds the call has none open.
@@ -121,8 +117,7 @@ struct Audio {
     release_owed: bool,
 }
 
-/// The audio of the system's call, where the system makes it ready (CallKit activates the session; Telecom makes the call
-/// active and settles its route).
+/// The audio of the system's call, which the system makes ready (Telecom makes the call active and settles its route).
 #[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
 enum SystemAudio {
     /// No such call: the app activates the session itself.
@@ -130,14 +125,12 @@ enum SystemAudio {
     None,
     /// A call is starting: the system makes its audio ready when it is.
     Pending,
-    /// The system activated the session and has deactivated it since (the call is on hold, another call has the audio).
-    Held,
     /// The system has made it ready.
     Active,
 }
 
 impl SystemAudio {
-    /// The room's call becomes a system's call whose audio the system makes ready (`on`), or stops being one.
+    /// The room's call becomes a system's call (`on`), or stops being one.
     fn call(self, on: bool) -> SystemAudio {
         match (on, self) {
             (false, _) => SystemAudio::None,
@@ -146,12 +139,11 @@ impl SystemAudio {
         }
     }
 
-    /// The system made its call's audio ready (`active`) or took it away; nothing while there is no such call.
-    fn audio(self, active: bool) -> SystemAudio {
-        match (self, active) {
-            (SystemAudio::None, _) => SystemAudio::None,
-            (_, true) => SystemAudio::Active,
-            (_, false) => SystemAudio::Held,
+    /// The system made its call's audio ready; nothing while there is no such call.
+    fn ready(self) -> SystemAudio {
+        match self {
+            SystemAudio::None => SystemAudio::None,
+            _ => SystemAudio::Active,
         }
     }
 
@@ -160,9 +152,6 @@ impl SystemAudio {
         match self {
             SystemAudio::None => Gate::Activate,
             SystemAudio::Active => Gate::Open,
-            SystemAudio::Held => {
-                Gate::Refuse("the system's call is on hold; no audio until it is back")
-            }
             SystemAudio::Pending if timed_out => {
                 Gate::Refuse("the system did not make its call's audio ready in time")
             }
@@ -238,7 +227,7 @@ impl PhoneCall {
 
     /// Declares the mode the route as it is wants, if it is not the one declared (`why`: the moment, for the log). A switch
     /// is itself a change of the route, so a call that plays on the receiver is moved to the loudspeaker again (`speaker`:
-    /// not at the call's start, which does it itself afterwards), in CallKit's calls too, as at their start; and a switch to
+    /// not at the call's start, which does it itself afterwards), as at its start; and a switch to
     /// `.voiceChat` adds the press-to-mute observer again, as each call does when its record session goes active.
     fn settle_mode(&self, audio: &mut Audio, why: &str, speaker: bool) {
         let wanted = mode_for(audio_session::on_phone());
@@ -313,27 +302,26 @@ impl PhoneCall {
         }
     }
 
-    /// The room's call is a call of the system's that makes its own audio ready (`on`), or is not any more.
+    /// The room's call is a call of the system's (`on`), or is not any more.
     fn system_call(&self, on: bool) {
         let mut audio = self.audio.lock().unwrap();
         audio.system = audio.system.call(on);
         self.changed.notify_all();
     }
 
-    /// The system made its call's audio ready (`active`: CallKit activated the session; Telecom made the call active and
-    /// its route settled, or the call stays the app's own) or took it away (CallKit deactivated the session).
-    fn system_audio(&self, active: bool) {
+    /// The system made its call's audio ready (Telecom made the call active and its route settled, or the call stays the
+    /// app's own).
+    fn system_audio_ready(&self) {
         let mut audio = self.audio.lock().unwrap();
-        audio.system = audio.system.audio(active);
+        audio.system = audio.system.ready();
         self.changed.notify_all();
     }
 }
 
 impl CallActivity for PhoneCall {
     /// Before the first voice call's audio opens: the session is declared again, and activated by the app, or (during a
-    /// call of the system's that makes its own audio ready) the system's word that it is ready is waited for while the call
-    /// starts. While the system holds its call, or past the wait, the voice call is refused: the app never opens audio the
-    /// system's call owns before the system says so.
+    /// call of the system's) the system's word that it is ready is waited for while the call starts. Past the wait, the
+    /// voice call is refused: the app never opens audio the system's call owns before the system says so.
     fn starting(&self) -> Result<(), String> {
         let mut audio = self.audio.lock().unwrap();
         // Declared again first, the same as at the app's start: whatever took the declaration away under an earlier call
@@ -488,7 +476,7 @@ pub struct Room {
     interruptions: Hold,
     /// The audio session, given back before the playback goes on after an interruption that did not end by itself.
     phone: Arc<PhoneCall>,
-    /// Whether the call held is a system's call (CallKit, Telecom: the developer option, read when it started), else the
+    /// Whether the call held is a system's call (Telecom: the developer option, read when it started), else the
     /// app's own.
     system: bool,
     /// The call as the page last reported it, with what the app did natively since (a surface's mute, a hang-up).
@@ -646,7 +634,7 @@ impl RoomCall {
     pub fn page_changed(&self, page: u64) {
         self.then(move |room| {
             // A call the person did not end goes on for them: the next page is told to join it again (`Room::rejoin_call`),
-            // and the call's native side (service, Live Activity, CallKit or Telecom) stays up meanwhile.
+            // and the call's native side (service, Live Activity, Telecom's call) stays up meanwhile.
             let gone = room.rejoin.page_gone(
                 room.state.joined,
                 room.hung_up.is_some(),
@@ -691,8 +679,8 @@ impl RoomCall {
             room.reported_since = None;
             room.muting = None;
             room.surface = CallSurface::default();
-            // The service stays while a rejoin is waited for: ending it would look like a hang-up (the Live Activity and CallKit's
-            // or Telecom's call gone), and Android cannot start it again from the background.
+            // The service stays while a rejoin is waited for: ending it would look like a hang-up (the Live Activity and
+            // Telecom's call gone), and Android cannot start it again from the background.
             if !room.rejoin.waiting() {
                 room.hold(false, None);
             }
@@ -886,16 +874,15 @@ impl Room {
                 muted: false,
                 surface: self.surface.clone(),
             };
-            // A voice call's audio that opens meanwhile waits for the system to make the call's audio ready (CallKit's
-            // session; Telecom's active call and its route).
-            // The room's call is the app's own, and waits for no system, unless the developer option turns the system's call on
-            // (D-NO-CALLKIT-DEFAULT).
+            // The room's call is the app's own unless the developer option turns the system's call on (Android). A voice
+            // call's audio that opens meanwhile waits for the system to make its call's audio ready (Telecom's active call
+            // and its route); the app's own call waits for no system.
             let system = crate::developer_options::system_call(&self.app);
             // A system's call the system refuses goes on as the app's own, with what the app's own call has (its
             // service, its Live Activity); a refusal of that too leaves the call in front only.
             let kinds: &[bool] = if system { &[true, false] } else { &[false] };
             for &kind in kinds {
-                self.phone.system_call(call_activates_audio(kind));
+                self.phone.system_call(kind);
                 let app = app.clone();
                 match start_call_service(&self.app, &details, kind, move |event| {
                     on_service_event(&app, start, page, since, event)
@@ -912,7 +899,7 @@ impl Room {
                     }
                     // The call goes on as the app's own (in front on Android: it does not outlive the screen; on iOS with
                     // the app's own audio session and media controls). Recorded by its code (`not-visible`,
-                    // `microphone-permission`, `call-refused`, …).
+                    // `microphone-permission`, …).
                     Err(error) => {
                         self.phone.system_call(false);
                         // The code the platform gave (`not-visible`, `microphone-permission`, …), when it is one. Never the
@@ -1089,7 +1076,7 @@ impl Room {
         self.end_gap_call();
     }
 
-    /// Ends what stayed up for a lost call: the service (its Live Activity, CallKit or Telecom call) and the audio session kept.
+    /// Ends what stayed up for a lost call: the service (its Live Activity, Telecom's call) and the audio session kept.
     fn end_gap_call(&mut self) {
         self.hold(false, None);
         self.media();
@@ -1378,7 +1365,7 @@ impl Room {
     }
 
     /// The media controls follow the page's call (the media controls reach the plugin's Kotlin, which runs on Android's
-    /// UI thread: never from there). Where the system's call takes their place, they show none while it lasts. On iOS they never
+    /// UI thread: never from there). On iOS they never
     /// show Now Playing (`media_controls`: a headset's presses in a call are call control), so nothing gives way to the call's Live
     /// Activity: the AirPods / Beats Press to Mute follows the call.
     fn media(&self) {
@@ -1387,26 +1374,18 @@ impl Room {
             .app
             .try_state::<crate::bridge::headset::HeadsetSettings>()
             .is_some_and(|settings| settings.double_press_wanted(self.system));
-        let mut state =
-            if self.holding.is_some() && self.system && call_replaces_media_controls(true) {
-                CallState {
-                    ready: self.state.ready,
-                    ..CallState::default()
-                }
-            } else {
-                CallState {
-                    double_press_wanted: wanted,
-                    // The call's audio session is active: Press to Mute's observer is added again then (`media_controls`).
-                    record_active: self.cue_allowed(),
-                    ..self.state.clone()
-                }
-            };
+        let mut state = CallState {
+            double_press_wanted: wanted,
+            // The call's audio session is active: Press to Mute's observer is added again then (`media_controls`).
+            record_active: self.cue_allowed(),
+            ..self.state.clone()
+        };
         // The call is the person's through the gap, so a headset's press can still hang it up: only where the app's own media
         // controls carry the call (Android without Telecom), not where the system's call or the Live Activity replaces them.
         if self.holding.is_some()
             && self.rejoin.waiting()
             && !self.system
-            && !call_replaces_media_controls(false)
+            && !call_replaces_media_controls()
         {
             state.joined = true;
         }
@@ -1527,16 +1506,11 @@ fn on_service_event(app: &AppHandle, start: u64, page: u64, since: Option<f64>, 
             });
             return;
         }
-        // The system made its call's audio ready, or took it away: a voice call's audio may be waiting for it.
-        CallEvent::Audio { active } => {
+        // The system made its call's audio ready: a voice call's audio may be waiting for it.
+        CallEvent::Audio => {
             room.then(move |room| {
                 if mine(room) {
-                    room.phone.system_audio(active);
-                    // The system gives a CallKit call its session back by activating it, and may not end the interruption
-                    // it posted for the session: an activation is that end (nothing, when the session was not interrupted).
-                    if active {
-                        room.signal(Source::Session, Signal::Ended { resume: true });
-                    }
+                    room.phone.system_audio_ready();
                 }
             });
             return;
@@ -1604,7 +1578,7 @@ fn hang_up_for(event: &CallEvent) -> Option<StopReason> {
         CallEvent::Focus { .. }
         | CallEvent::Muted { .. }
         | CallEvent::Held { .. }
-        | CallEvent::Audio { .. }
+        | CallEvent::Audio
         | CallEvent::Action { .. } => None,
     }
 }
@@ -1788,7 +1762,7 @@ mod tests {
             },
             CallEvent::Muted { muted: true },
             CallEvent::Held { held: true },
-            CallEvent::Audio { active: false },
+            CallEvent::Audio,
             CallEvent::Action {
                 action: SurfaceAction::HangUp,
             },
@@ -2029,24 +2003,21 @@ mod tests {
     fn without_a_system_s_call_the_app_activates_the_session_itself() {
         assert_eq!(SystemAudio::None.gate(false), Gate::Activate);
         // A report for a call that is not the system's any more changes nothing.
-        assert_eq!(SystemAudio::None.audio(true), SystemAudio::None);
+        assert_eq!(SystemAudio::None.ready(), SystemAudio::None);
         assert_eq!(SystemAudio::None.call(false), SystemAudio::None);
     }
 
     #[test]
     fn an_app_owned_call_activates_the_default_mode_and_a_system_owned_one_waits() {
-        // What the room tells the phone at a call's start is `system_call(call_activates_audio(kind))`: the app's own call
-        // is no system's call, so the app activates the session (`call_audio`); CallKit's is activated by the
-        // system, and the app waits for it.
-        assert!(!call_activates_audio(false));
-        let own = SystemAudio::None.call(call_activates_audio(false));
+        // The app's own call is no system's call, so the app activates the session (`call_audio`); a system's call is
+        // waited for.
+        let own = SystemAudio::None.call(false);
         assert_eq!(own.gate(false), Gate::Activate);
         assert_eq!(mode_for(None), SessionMode::Default);
         assert_eq!(SystemAudio::None.call(true).gate(false), Gate::Wait);
         // A stale system's call (it ended, or the system refused it and it went on as the app's own) never keeps the app
         // from activating its session.
         assert_eq!(SystemAudio::Active.call(false).gate(false), Gate::Activate);
-        assert_eq!(SystemAudio::Held.call(false).gate(false), Gate::Activate);
     }
 
     #[test]
@@ -2054,8 +2025,8 @@ mod tests {
         let starting = SystemAudio::None.call(true);
         assert_eq!(starting, SystemAudio::Pending);
         assert_eq!(starting.gate(false), Gate::Wait);
-        // CallKit's session activated; Telecom's call active with its route settled, or Telecom refusing it.
-        let ready = starting.audio(true);
+        // Telecom's call active with its route settled, or Telecom refusing it.
+        let ready = starting.ready();
         assert_eq!(ready.gate(false), Gate::Open);
         assert_eq!(ready.gate(true), Gate::Open);
         // The join reported again does not take the readiness back.
@@ -2063,17 +2034,13 @@ mod tests {
     }
 
     #[test]
-    fn past_the_wait_or_on_hold_the_audio_is_refused() {
+    fn past_the_wait_the_audio_is_refused() {
         assert!(matches!(SystemAudio::Pending.gate(true), Gate::Refuse(_)));
-        let held = SystemAudio::Active.audio(false);
-        assert_eq!(held, SystemAudio::Held);
-        assert!(matches!(held.gate(false), Gate::Refuse(_)));
-        assert_eq!(held.audio(true).gate(false), Gate::Open);
     }
 
     #[test]
     fn the_call_s_end_gives_the_session_back_to_the_app() {
-        for now in [SystemAudio::Pending, SystemAudio::Active, SystemAudio::Held] {
+        for now in [SystemAudio::Pending, SystemAudio::Active] {
             assert_eq!(now.call(false).gate(false), Gate::Activate, "{now:?}");
         }
     }
@@ -2088,19 +2055,9 @@ mod tests {
         };
         std::thread::sleep(Duration::from_millis(50));
         assert!(!waiting.is_finished());
-        phone.system_audio(true);
+        phone.system_audio_ready();
         assert_eq!(waiting.join().unwrap(), Ok(()));
         assert!(phone.audio.lock().unwrap().open);
-    }
-
-    #[test]
-    fn a_start_while_the_system_s_call_is_held_is_refused() {
-        let phone = PhoneCall::default();
-        phone.system_call(true);
-        phone.system_audio(true);
-        phone.system_audio(false);
-        assert_eq!(phone.starting(), Err(ACTIVATE_FAILED.to_owned()));
-        assert!(!phone.audio.lock().unwrap().open);
     }
 
     #[test]

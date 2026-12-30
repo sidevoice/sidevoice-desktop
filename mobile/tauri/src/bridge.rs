@@ -145,7 +145,7 @@ pub mod headset {
         /// Kept as the person made it, whatever the presses can do here: only their own change changes it.
         choice: Mutex<HeadsetChoice>,
         capabilities: HeadsetCapabilities,
-        /// Who owns the call being held, while one is: `Some(true)` the system's (CallKit, Telecom), `Some(false)` the app's own,
+        /// Who owns the call being held, while one is: `Some(true)` the system's (Telecom), `Some(false)` the app's own,
         /// whatever the developer option says now (the option applies to the next call; a call the system refused is the app's).
         owner: Mutex<Option<bool>>,
     }
