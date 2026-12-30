@@ -11,8 +11,9 @@ two apart.
 ## Two products in one repository
 
 The mobile app lives in `mobile/` (plan: sidevoice/sidevoice-desktop#289) and has no release package yet: per
-sidevoice/sidevoice-desktop#320 the package is added at the first store submission. What is ready for it, so that adding
-the package needs no change to the desktop app's tags, releases or nightly:
+sidevoice/sidevoice-desktop#320 the package is added at the first store submission. Until then a person
+creates the mobile tag (docs/MOBILE.md → "Release"). What is ready for the package, so that adding it needs no change to the
+desktop app's tags, releases or nightly:
 
 | | Desktop app (today) | Mobile app (once its package exists) |
 |---|---|---|
@@ -27,6 +28,9 @@ the package needs no change to the desktop app's tags, releases or nightly:
   `releases/latest/download/latest.json` (Updates, below): `latest` is one per repository. `xtask publish` therefore
   accepts only a desktop tag (`vX.Y.Z`, `-rc.N` allowed) and publishes nothing else, and a release of another product
   is never published as latest.
+- **Before adding the mobile package**, its nightlies need a version of their own: release-please leaves the released version
+  in the files until the next release, and Apple refuses a nightly that carries an approved version (docs/MOBILE.md →
+  "Versions and build numbers"). Its tag also starts no workflow (GitHub's own token made it): run the mobile workflows on the tag.
 - **Adding the mobile package** is two edits of `release-please-config.json`, made together:
   - a block next to the `.` one, with its own `extra-files` (its `tauri.conf.json`, its `Cargo.toml` files, its
     `Cargo.lock` entries):
@@ -381,12 +385,12 @@ previous identifier".
   ("Developer ID Application: … (TEAMID)"), `APPLE_TEAM_ID`, and the notary's App Store Connect API key:
   `APPLE_API_KEY` (its id), `APPLE_API_ISSUER`, `APPLE_API_KEY_P8` (the .p8's contents). release-please.yml
   hands them to `build` (`secrets: inherit`).
-- The mobile app's TestFlight upload (`.github/workflows/mobile-testflight.yml`, by hand from `main`) reads the App Store
+- The mobile app's TestFlight upload (`.github/workflows/mobile-testflight.yml`, every push to `main` and a tag `mobile-vX.Y.Z`) reads the App Store
   Connect key's four secrets above (`APPLE_API_KEY`, `APPLE_API_ISSUER`, `APPLE_API_KEY_P8`, `APPLE_TEAM_ID`) and needs the
   key to have the **Admin** role; the desktop notarization works with it too. Its job runs in the environment
-  `testflight`, whose deployment branches should be `main` only (docs/MOBILE.md → "TestFlight").
-- The mobile app's Google Play upload (`.github/workflows/mobile-android-play.yml`, every push to `main`) is off while `GOOGLE_PLAY_SERVICE_ACCOUNT_JSON`
-  is absent. It reads that secret (in the environment `google-play`, deployment branches `main` only) and the upload key's three (`ANDROID_UPLOAD_KEYSTORE_B64`, `ANDROID_UPLOAD_KEYSTORE_PASSWORD`,
+  `testflight`, whose deployment rules are the branch `main` and the tag `mobile-v*` (docs/MOBILE.md → "The owner's settings").
+- The mobile app's Google Play upload (`.github/workflows/mobile-android-play.yml`, every push to `main` and a tag `mobile-vX.Y.Z`) is off while `GOOGLE_PLAY_SERVICE_ACCOUNT_JSON`
+  is absent. It reads that secret (in the environment `google-play`, deployments from the branch `main` and the tag `mobile-v*`) and the upload key's three (`ANDROID_UPLOAD_KEYSTORE_B64`, `ANDROID_UPLOAD_KEYSTORE_PASSWORD`,
   `ANDROID_UPLOAD_KEY_ALIAS`); the optional variable `GOOGLE_PLAY_RELEASE_STATUS` is `draft` while the app has no published
   release (docs/MOBILE.md → "Google Play internal testing").
 - Repository secrets for the updates (a release): `TAURI_SIGNING_PRIVATE_KEY` (the minisign private key

@@ -1,5 +1,6 @@
 //! `mobile testflight --build-number N`: the iOS app archived, signed, exported for App Store Connect and uploaded to
-//! TestFlight (`.github/workflows/mobile-testflight.yml`, which runs it by hand, from main).
+//! TestFlight (`.github/workflows/mobile-testflight.yml`): a nightly from main, or a release from its tag (release.rs), which
+//! a person may then choose for App Store review. Nothing here submits a build for review or releases it.
 //!
 //! - **Signing is Xcode's, automatic.** The Tauri CLI archives with `xcodebuild -allowProvisioningUpdates` and exports
 //!   with the App Store Connect API key (`-authenticationKeyID`, `-authenticationKeyIssuerID`, `-authenticationKeyPath`),
@@ -33,9 +34,9 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use super::{build_tauri, ios};
+use super::{build_channel, build_tauri, ios, release};
 use crate::platform::ios_upload;
-use crate::util::{ensure, in_ci, mkdir, repo, required_env, Cmd, SecretDir};
+use crate::util::{ensure, in_ci, mkdir, read_bytes, repo, required_env, Cmd, SecretDir};
 use crate::Result;
 
 /// The directory of the key's file (below `RUNNER_TEMP` on a runner).
@@ -43,9 +44,6 @@ const SECRETS: &str = "sidevoice-testflight";
 
 /// Where the Tauri CLI leaves what it builds, below mobile/tauri/gen/apple.
 const BUILD: &str = "build";
-
-/// A signed build runs from `main` only. The workflow's job says so too; this holds for the command on its own.
-const MAIN: &str = "refs/heads/main";
 
 /// The archive the Tauri CLI leaves in [`BUILD`]: the Xcode scheme's name (mobile/tauri/gen/apple/project.yml).
 const ARCHIVE: &str = "sidevoice-mobile_iOS.xcarchive";
@@ -105,8 +103,8 @@ fn take_secret(name: &str) -> Result<String> {
 pub fn testflight(build_number_text: &str) -> Result<()> {
     let build = build_number(build_number_text)?;
     if in_ci() {
-        let git_ref = std::env::var("GITHUB_REF").unwrap_or_default();
-        ensure(git_ref == MAIN, format!("a signed build runs from main only, not from {git_ref:?}"))?;
+        // The workflow's job says so too; this holds for the command on its own.
+        release::check_upload(&std::env::var("GITHUB_REF").unwrap_or_default(), build_channel()?)?;
     }
     let key_id = required_env("APPLE_API_KEY")?;
     let issuer = required_env("APPLE_API_ISSUER")?;
@@ -132,7 +130,10 @@ pub fn testflight(build_number_text: &str) -> Result<()> {
     ensure(ipas.len() == 1, format!("expected one .ipa below {}, found {}", out.display(), ipas.len()))?;
     ios::check_ipa(&ipas[0], &identifier, build)?;
     ios_upload::upload(&ipas[0], &key_id, &issuer, &secrets.path)?;
-    println!("{identifier} build {build} uploaded: App Store Connect processes it, then TestFlight offers it to the internal testers");
+    println!(
+        "{identifier} build {build} ({}) uploaded: App Store Connect processes it, then TestFlight offers it to the internal testers",
+        build_channel()?.name()
+    );
     Ok(())
 }
 
@@ -151,7 +152,8 @@ fn archive(build: u32, how: &[&str], sign: impl FnOnce(Cmd) -> Cmd) -> Result<()
     let libs = super::AppBuildLibs::hold("ios", &["aarch64-apple-ios"])?;
     sign(libs.libs.apply(build_tauri(&args)?)).run()?;
     drop(libs);
-    Ok(())
+    let executable = read_bytes(&out.join(ARCHIVE).join(EXECUTABLE))?;
+    release::check_executable(&executable, "the archive's app", build_channel()?)
 }
 
 /// What reads a crash report of build `build`, from the archive in [`BUILD`]: its dSYMs (the app's, the Live Activity

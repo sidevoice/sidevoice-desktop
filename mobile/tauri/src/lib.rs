@@ -89,6 +89,14 @@ use tauri::{
     AppHandle, Manager, Runtime, Url, Webview, WebviewUrl, WebviewWindowBuilder,
 };
 
+/// What this build is, in the app's log and, as text, in its executable, where `cargo xtask mobile` reads it back before a
+/// build leaves the runner (xtask/src/mobile/release.rs).
+const BUILD_CHANNEL: &str = concat!(
+    "sidevoice-build-channel=",
+    env!("SIDEVOICE_BUILD_CHANNEL"),
+    ";"
+);
+
 /// The app's one window: the room page, the only caller of the shared commands (capabilities/main.json).
 const WINDOW: &str = "main";
 
@@ -626,6 +634,7 @@ fn run_app() {
             // The log's file (and its folder): the lines written before it are in it first, and the start event.
             open_log_file(&handle);
             sidevoice_shared::logging::announce(platform::resource::current());
+            tracing::info!(build = BUILD_CHANNEL, "the app's build");
             // A panic from here on may be reported, under the person's setting (`crash_reports`).
             crash_reports::setup(&handle);
             // The headset's buttons and the lock screen's controls act on the call through the page, as the desktop's do,

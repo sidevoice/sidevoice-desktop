@@ -2,31 +2,33 @@ name: mobile-android-play
 
 # The mobile app's Android build, signed with the upload key and uploaded to Google Play's internal testing track
 # (docs/MOBILE.md → "Google Play internal testing"): the Android counterpart of mobile-testflight.yml. It runs on every
-# push to main and by hand, and only from main; no pull request runs it.
+# push to main (a nightly) and on a tag `mobile-vX.Y.Z` (that version's release build, docs/MOBILE.md → "Release"), and by
+# hand on either; no pull request runs it. Both go to the internal track and no further: production is a person's act.
 # - OFF until the Google Play developer account exists: while the repository secret GOOGLE_PLAY_SERVICE_ACCOUNT_JSON is
 #   absent (or empty) the `gate` job reports it, the others are skipped, and the run is green. Adding the secret is the
 #   switch; nothing in this file changes. (The three keystore secrets are mobile-android-signed.yml's, the same upload key.)
 # - The build number (`versionCode`) is 10000 + this workflow's run number: it only grows, which Play requires of the
 #   uploads of an app (the offset leaves room below it should the run number ever restart, e.g. a re-created workflow
 #   file or repository: then raise the offset past the last code Play has seen). A re-run of a run whose upload Play accepted has the same number and fails: dispatch again instead.
-# - Uploads are serialized by the concurrency group and never cancelled; GitHub keeps one pending run per group, so the
+# - Uploads of one ref are serialized by the concurrency group and never cancelled; GitHub keeps one pending run per group, so the
 #   next build is always the latest main.
 # - Two jobs, as in mobile-android-signed.yml: the one that builds and signs sees the keystore and runs the build's code,
 #   the one that uploads sees the service account and runs no build. `gate` and `upload` run in the environment
-#   `google-play` (deployment branches: main only), where the service account secret belongs, as TestFlight's key does.
+#   `google-play` (deployments from main and `mobile-v*` tags only), where the service account secret belongs, as TestFlight's key does.
 # - By hand (dispatch) the bundle is built and kept as an artifact even while the upload is off: it is the first AAB to
 #   upload by hand to the Play Console (docs/MOBILE.md).
 # Every external action is pinned by its full commit SHA, with its version in a comment.
 on:
   push:
     branches: [main]
+    tags: ["mobile-v[0-9]+.[0-9]+.[0-9]+"]
   workflow_dispatch:
 
 permissions:
   contents: read
 
 concurrency:
-  group: mobile-android-play
+  group: mobile-android-play-${{ github.ref }}
   cancel-in-progress: false
 
 env:
@@ -40,7 +42,7 @@ jobs:
   # Whether the upload is switched on: the secret exists. A secret cannot be read by a job's `if`, so a step says it.
   gate:
     name: Is the Google Play upload on
-    if: github.ref == 'refs/heads/main'
+    if: github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/mobile-v')
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     environment: google-play
@@ -68,6 +70,8 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           persist-credentials: false
+          # A release tag's build needs main's history: it is refused unless its commit is there.
+          fetch-depth: ${{ github.ref_type == 'tag' && '0' || '1' }}
       - uses: ./.github/actions/setup-android
       - name: "The unsigned bundle (arm64-v8a and armeabi-v7a), versionCode = 10000 + the run number"
         env:
