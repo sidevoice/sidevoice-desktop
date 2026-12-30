@@ -2,9 +2,9 @@
 //! nightly or a dev build, the switches the room's hidden "Developer options" section turns. Off by default, kept in a small
 //! file of the app's own files, and absent (every switch off) in a release.
 //!
-//! One switch so far: `systemCall` ("Treat calls as system calls", D-NO-CALLKIT-DEFAULT). Off, the room's call is the app's
-//! own: no CallKit provider is made on iOS, and Android's call service registers nothing with Telecom (docs/MOBILE.md → "The
-//! system's call"). On, the call is a system's call (CallKit, Core-Telecom), for testing with a headset or in a car.
+//! One switch so far, on Android only: `systemCall` ("Treat calls as system calls"). Off, the room's call is the app's own:
+//! the call service registers nothing with Telecom (docs/MOBILE.md → "The system's call"). On, the call is a system's call
+//! (Core-Telecom), for testing with a headset or in a car. An iPhone has no switch: its call is always the app's own.
 use std::{
     fs, io,
     path::PathBuf,
@@ -15,8 +15,8 @@ use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use tauri::{AppHandle, Manager, Runtime};
 
-/// The switches this phone has, in the order the page lists them (`host.debug.available`).
-pub const AVAILABLE: [&str; 1] = ["systemCall"];
+/// The one switch there is, on a phone whose call can be a system's call.
+const SYSTEM_CALL: &str = "systemCall";
 
 /// The record's file name, in the app's own files.
 const FILE: &str = "developer-options.json";
@@ -38,6 +38,8 @@ struct Kept {
 pub struct DeveloperOptions {
     /// Where they are kept; `None` in a build that does not offer them.
     file: Option<PathBuf>,
+    /// The switches this phone has, in the order the page lists them (`host.debug.available`).
+    available: &'static [&'static str],
     system_call: AtomicBool,
 }
 
@@ -45,13 +47,19 @@ impl DeveloperOptions {
     /// The options of the app's build `channel`, read from its own files: a record that is missing or unreadable is every
     /// switch off, and a release has none whatever a record says.
     pub fn of_app<R: Runtime>(app: &AppHandle<R>, channel: &str) -> tauri::Result<Self> {
-        Ok(Self::new(&crate::own_files(app)?, channel))
+        let available: &[&str] = if sidevoice_mobile_plugin::system_call_available() {
+            &[SYSTEM_CALL]
+        } else {
+            &[]
+        };
+        Ok(Self::new(&crate::own_files(app)?, channel, available))
     }
 
-    fn new(files: &std::path::Path, channel: &str) -> Self {
+    fn new(files: &std::path::Path, channel: &str, available: &'static [&'static str]) -> Self {
         if !offered(channel) {
             return Self {
                 file: None,
+                available,
                 system_call: AtomicBool::new(false),
             };
         }
@@ -62,11 +70,13 @@ impl DeveloperOptions {
             .unwrap_or_default();
         Self {
             file: Some(file),
-            system_call: AtomicBool::new(kept.system_call),
+            available,
+            // Kept on by a build that had the switch here: a phone without it has it off.
+            system_call: AtomicBool::new(kept.system_call && available.contains(&SYSTEM_CALL)),
         }
     }
 
-    /// Whether the room's call is a system's call (CallKit, Telecom). Off unless the person turned it on.
+    /// Whether the room's call is a system's call (Telecom). Off unless the person turned it on.
     pub fn system_call(&self) -> bool {
         self.system_call.load(Ordering::Relaxed)
     }
@@ -75,7 +85,7 @@ impl DeveloperOptions {
     pub fn state(&self) -> Option<Value> {
         self.file
             .as_ref()
-            .map(|_| json!({ "available": AVAILABLE, "systemCall": self.system_call() }))
+            .map(|_| json!({ "available": self.available, "systemCall": self.system_call() }))
     }
 
     /// Turns the switch `name` on or off, and keeps it. Refused for a switch this phone lacks and in a build without the
@@ -86,7 +96,7 @@ impl DeveloperOptions {
             .as_ref()
             .ok_or("The developer options are not in this build.")?;
         match name {
-            "systemCall" => {
+            SYSTEM_CALL if self.available.contains(&SYSTEM_CALL) => {
                 let kept = Kept { system_call: on };
                 if let Some(directory) = file.parent() {
                     fs::create_dir_all(directory).map_err(|error| error.to_string())?;
@@ -129,7 +139,7 @@ mod tests {
     #[test]
     fn the_call_is_the_app_s_own_until_the_person_turns_it_on() {
         let files = tempfile::tempdir().unwrap();
-        let options = DeveloperOptions::new(files.path(), "nightly");
+        let options = DeveloperOptions::new(files.path(), "nightly", &[SYSTEM_CALL]);
         assert!(!options.system_call());
         assert_eq!(
             options.state(),
@@ -140,24 +150,24 @@ mod tests {
     #[test]
     fn a_switch_is_kept_across_a_restart_and_turned_off_again() {
         let files = tempfile::tempdir().unwrap();
-        let options = DeveloperOptions::new(files.path(), "dev");
+        let options = DeveloperOptions::new(files.path(), "dev", &[SYSTEM_CALL]);
         assert_eq!(
             options.set("systemCall", true),
             Ok(json!({"available": ["systemCall"], "systemCall": true}))
         );
         assert!(options.system_call());
-        assert!(DeveloperOptions::new(files.path(), "dev").system_call());
+        assert!(DeveloperOptions::new(files.path(), "dev", &[SYSTEM_CALL]).system_call());
         options.set("systemCall", false).unwrap();
-        assert!(!DeveloperOptions::new(files.path(), "dev").system_call());
+        assert!(!DeveloperOptions::new(files.path(), "dev", &[SYSTEM_CALL]).system_call());
     }
 
     #[test]
     fn a_release_ignores_a_kept_switch_and_refuses_to_change_one() {
         let files = tempfile::tempdir().unwrap();
-        DeveloperOptions::new(files.path(), "nightly")
+        DeveloperOptions::new(files.path(), "nightly", &[SYSTEM_CALL])
             .set("systemCall", true)
             .unwrap();
-        let release = DeveloperOptions::new(files.path(), "release");
+        let release = DeveloperOptions::new(files.path(), "release", &[SYSTEM_CALL]);
         assert!(!release.system_call());
         assert_eq!(release.state(), None);
         assert!(release.set("systemCall", true).is_err());
@@ -172,7 +182,7 @@ mod tests {
             br#"{"systemCall":true,"callAudio":"default"}"#,
         )
         .unwrap();
-        let options = DeveloperOptions::new(files.path(), "nightly");
+        let options = DeveloperOptions::new(files.path(), "nightly", &[SYSTEM_CALL]);
         assert!(options.system_call());
         options.set("systemCall", false).unwrap();
         let record = fs::read_to_string(files.path().join(FILE)).unwrap();
@@ -182,9 +192,22 @@ mod tests {
     #[test]
     fn what_is_not_a_switch_is_refused_and_an_unreadable_record_is_all_off() {
         let files = tempfile::tempdir().unwrap();
-        let options = DeveloperOptions::new(files.path(), "nightly");
+        let options = DeveloperOptions::new(files.path(), "nightly", &[SYSTEM_CALL]);
         assert!(options.set("inspectable", true).is_err());
         fs::write(files.path().join(FILE), b"not json").unwrap();
-        assert!(!DeveloperOptions::new(files.path(), "nightly").system_call());
+        assert!(!DeveloperOptions::new(files.path(), "nightly", &[SYSTEM_CALL]).system_call());
+    }
+    #[test]
+    fn a_phone_with_no_system_s_call_lists_no_switch_whatever_a_record_says() {
+        let files = tempfile::tempdir().unwrap();
+        fs::write(files.path().join(FILE), br#"{"systemCall":true}"#).unwrap();
+        let options = DeveloperOptions::new(files.path(), "nightly", &[]);
+        assert!(!options.system_call());
+        assert_eq!(
+            options.state(),
+            Some(json!({"available": [], "systemCall": false}))
+        );
+        assert!(options.set("systemCall", true).is_err());
+        assert!(!options.system_call());
     }
 }

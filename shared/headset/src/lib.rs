@@ -219,7 +219,7 @@ pub struct Headset {
     pub double_press: Option<HeadsetPress>,
     /// The headset only acts in a call: the app leaves the buttons to other apps outside one.
     pub outside_call: &'static str,
-    /// The system's call holds the headset (CallKit, Telecom): the system mutes, and the choices are not the app's to make.
+    /// The system's call holds the headset (Android's Telecom): the system mutes, and the choices are not the app's to make.
     /// Left out when false.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub managed_by_system: bool,

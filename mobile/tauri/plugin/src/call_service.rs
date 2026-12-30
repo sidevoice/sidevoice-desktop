@@ -1,23 +1,24 @@
-//! The call as the system knows it (docs/MOBILE.md → "The call's service" and "The system's call"): a phone call of the
-//! system's own, which the lock screen, the in-call screens and a Bluetooth or car kit show and act on.
+//! The call as the system knows it (docs/MOBILE.md → "The call's service" and "The system's call").
 //!
 //! - **Android**: the call's foreground service (Kotlin, `android/…/CallService.kt`), which keeps the process alive while
-//!   the screen is off, and the self-managed call it adds to the system's Telecom (Core-Telecom) for its length.
-//! - **iOS**: a CallKit call (`CXProvider`, `CXCallController`), which also keeps the app running, and activates the audio
-//!   session for it.
+//!   the screen is off, and, when the app asks for a system's call, the self-managed call it adds to the system's Telecom
+//!   (Core-Telecom) for its length, which the in-call screens and a Bluetooth or car kit show and act on.
+//! - **iOS**: no service; the call's Live Activity ([`crate::call_surface`]) starts, updates and ends with the call.
 //!
 //! The app starts it while it is visible and ends it when the call ends. It tells the app what it cannot know otherwise, as
 //! [`CallEvent`]s: that it ended (the person hung up from the system's screens or the notification, removed the app from the
 //! recents list, or the system ended it), that the call lost or regained the audio, was muted or held from outside the
-//! app, and when the call's audio is ready to open (iOS: CallKit activated the session; Android: Telecom made the call
-//! active and settled its route, or the call stays the app's own). What to do about any of it (hang up, mute, pause, resume)
+//! app, and when the call's audio is ready to open (Telecom made the call active and settled its route, or the call stays
+//! the app's own). What to do about any of it (hang up, mute, pause, resume)
 //! is the call's decision, not the service's.
 use std::sync::Arc;
 
 use serde::Deserialize;
 use tauri::{AppHandle, Runtime};
 
-use crate::call_surface::{end_surface, refresh_surface, show_surface, start_surface};
+use crate::call_surface::{
+    end_surface, refresh_surface, show_surface, start_surface, surface_running,
+};
 use crate::platform::call_service as platform;
 use crate::{CallSurface, SurfaceAction};
 
@@ -33,11 +34,10 @@ pub enum CallEvent {
     Muted { muted: bool },
     /// The system put the call on hold (`true`: another call took its place) or took it off hold.
     Held { held: bool },
-    /// The call's audio is ready to open (`true`) or was taken away (see [`call_activates_audio`]). iOS: CallKit activated
-    /// or deactivated the session, which it owns while the call lasts. Android: once per start, when Telecom has made the
-    /// call active and its route has settled (the communication mode and the loudspeaker, whose change would cut off a
-    /// stream already open), or at once when the call stays the app's own (Telecom refused it, or did not answer in time).
-    Audio { active: bool },
+    /// The call's audio is ready to open. Android, once per start: when Telecom has made the call active and its route has
+    /// settled (the communication mode and the loudspeaker, whose change would cut off a stream already open), or at once
+    /// when the call stays the app's own (Telecom refused it, or did not answer in time).
+    Audio,
     /// The person asked for `action` on one of the call's surfaces (the Live Activity's intents, the notification's
     /// buttons, the stack of conversations): `{"type":"action","action":"skip"}`.
     Action { action: SurfaceAction },
@@ -79,7 +79,7 @@ pub enum FocusState {
 pub enum CallServiceError {
     /// The service refused: `code` says why (`not-visible`: the app is not on screen, and Android lets a microphone
     /// service start only from there; `microphone-permission`: the microphone is not allowed yet; `already-running`;
-    /// `not-allowed`: the system refused the start; `call-refused`: CallKit refused the call).
+    /// `not-allowed`: the system refused the start).
     Refused {
         code: Option<String>,
         message: String,
@@ -119,12 +119,10 @@ pub struct CallDetails {
 }
 
 /// Starts the call, an outgoing audio call shown as `details`, and reports what happens to it to `on_event`, from any
-/// thread. `system`: as a call of the system's (CallKit, Telecom); else it is the app's own, which runs only what the OS
-/// keeps for it (Android's foreground service; nothing on iOS, where no CallKit object is made). Call it while the app is
-/// visible. A refusal says why, and nothing runs.
-///
-/// The app's own call also gets the surface the system draws apart from the service (iOS: the call's Live Activity); a
-/// system's call does not (D-NO-CALLKIT-DEFAULT: the system draws that call itself, and the two would show it twice).
+/// thread. `system`: as a call of the system's (Telecom; only where [`system_call_available`]); else it is the app's own,
+/// which runs only what the OS keeps for it (Android's foreground service; nothing on iOS). Call it while the app is
+/// visible. A refusal says why, and nothing runs. The surface the system draws apart from the service (iOS: the call's
+/// Live Activity) starts with it.
 pub fn start_call_service<R: Runtime>(
     app: &AppHandle<R>,
     details: &CallDetails,
@@ -133,9 +131,7 @@ pub fn start_call_service<R: Runtime>(
 ) -> Result<(), CallServiceError> {
     let events: CallEvents = Arc::new(on_event);
     platform::start(app, details, system, events.clone())?;
-    if !system {
-        start_surface(details, events);
-    }
+    start_surface(details, events);
     Ok(())
 }
 
@@ -161,28 +157,23 @@ pub fn refresh_call_service<R: Runtime>(
     platform::update(app, details)
 }
 
-/// Ends the system's call, if one runs. It reports `Stopped(Requested)` to the `on_event` it started with.
+/// Ends the call, if one runs. It reports `Stopped(Requested)` to the `on_event` it started with.
 pub fn stop_call_service<R: Runtime>(app: &AppHandle<R>) -> Result<(), CallServiceError> {
     end_surface();
     platform::stop(app)
 }
 
-/// Whether the system makes its call's audio ready, and the app opens its audio only once the service says so
-/// ([`CallEvent::Audio`]). iOS: CallKit activates a CallKit call's session, and an app must leave that to it. Android:
-/// Telecom making the call active switches the audio mode and the route, which cuts off any stream open before it. False
-/// where the app opens its audio when it likes, and for the app's own call (`system` false).
-pub fn call_activates_audio(system: bool) -> bool {
-    platform::activates_audio(system)
+/// Whether this phone's call can be a call of the system's (Android: Telecom).
+pub fn system_call_available() -> bool {
+    platform::system_call_available()
 }
 
-/// Whether the system's call takes the place of the app's media controls while it lasts (iOS: the lock screen shows the
-/// call, and a headset's buttons act on it through CallKit, so a Now Playing card would be a second one). False where the
-/// app keeps its own (Android: Telecom leaves a self-managed call's headset buttons to the app's media session). The app's
-/// own call (`system` false) does while its own surface is running or on its way (iOS: the Live Activity, from the call's
-/// start, also while the app is not in front to request it), so that Now Playing never shows beside it; with no activity
-/// to come (iOS before 16.1, Live Activities off, a failed request) it keeps them.
-pub fn call_replaces_media_controls(system: bool) -> bool {
-    platform::replaces_media_controls(system)
+/// Whether the call's own surface takes the place of the app's media controls: while it is running or on its way (iOS: the
+/// Live Activity, from the call's start, also while the app is not in front to request it), so that Now Playing never
+/// shows beside it; with no activity to come (iOS before 16.1, Live Activities off, a failed request) the call keeps them.
+/// False on Android, whose media session takes a headset's buttons for the call.
+pub fn call_replaces_media_controls() -> bool {
+    surface_running()
 }
 
 /// Asks the service to request the audio focus again, after it was lost for good (`FocusState::Lost`) or refused
@@ -240,10 +231,7 @@ mod tests {
             event(r#"{"type":"held","held":false}"#),
             CallEvent::Held { held: false }
         );
-        assert_eq!(
-            event(r#"{"type":"audio","active":true}"#),
-            CallEvent::Audio { active: true }
-        );
+        assert_eq!(event(r#"{"type":"audio"}"#), CallEvent::Audio);
         assert_eq!(
             event(r#"{"type":"action","action":"cancel-send"}"#),
             CallEvent::Action {

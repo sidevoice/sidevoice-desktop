@@ -3,13 +3,10 @@
 //! Tauri CLI, never edited by hand, so what the Android app needs beyond the template lives in the Android library under
 //! `android/`, whose manifest, resources and code Gradle merges into the app's.
 //!
-//! - **The system's call** ([`call_service`]): the call as a phone call of the system's own when the app asks for it (off by
-//!   default: the app's own call runs only Android's foreground service), which the lock screen, the
-//!   in-call screens and a Bluetooth or car kit show. On Android a foreground service keeps the process alive while the
-//!   screen is off or another app is in front, and holds a self-managed Telecom call (Core-Telecom); on iOS it is a CallKit
-//!   call. The app starts it while it is visible and ends it when the call ends.
-//!
-//!   Its iOS body is Rust (objc2's CallKit bindings), like the rest of the app's iOS code: the plugin has no Swift.
+//! - **The call's service** ([`call_service`]): on Android a foreground service keeps the process alive while the screen is
+//!   off or another app is in front, and holds a self-managed Telecom call (Core-Telecom), which the in-call screens and a
+//!   Bluetooth or car kit show, when the app asks for a call of the system's own (off by default). On iOS there is none.
+//!   The app starts it while it is visible and ends it when the call ends.
 //! - **The call's surfaces** ([`call_surface`]): what the app's own Live Activity (iOS) and call notification (Android)
 //!   draw, carried in the call's details, with the creatures' stills kept by id where those read them, and what the
 //!   person asks for on them, reported as the call's events. The Live Activity is started, updated and ended with the
@@ -26,9 +23,9 @@ mod screen;
 use tauri::{plugin::TauriPlugin, Runtime};
 
 pub use call_service::{
-    call_activates_audio, call_replaces_media_controls, refresh_call_service, request_call_focus,
-    start_call_service, stop_call_service, update_call_service, CallDetails, CallEvent, CallEvents,
-    CallServiceError, FocusState, StopReason,
+    call_replaces_media_controls, refresh_call_service, request_call_focus, start_call_service,
+    stop_call_service, system_call_available, update_call_service, CallDetails, CallEvent,
+    CallEvents, CallServiceError, FocusState, StopReason,
 };
 pub use call_surface::{
     clear_stills, end_surface_now, forget_stills, save_still, stills_dir, CallSurface, Other,

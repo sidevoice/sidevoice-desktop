@@ -1,6 +1,6 @@
 //! The phone's own loudspeaker for the call's audio. The call declares play-and-record with "the loudspeaker rather than
-//! the receiver" (`call::call_audio`), yet iOS can still play an active play-and-record session on the receiver (CallKit's
-//! audio call) or on the loudspeaker at a far lower level than the media volume (the same session, the same declaration:
+//! the receiver" (`call::call_audio`), yet iOS can still play an active play-and-record session on the receiver
+//! or on the loudspeaker at a far lower level than the media volume (the same session, the same declaration:
 //! reported to Apple since iOS 13, developer forums thread 721535), with the volume keys moving it only a little. Only
 //! `overrideOutputAudioPort(.speaker)` on the active session gives the loudspeaker its full level, and it lasts until the
 //! route changes. So, once the session is active, a call that plays on the phone itself is moved to the loudspeaker; one

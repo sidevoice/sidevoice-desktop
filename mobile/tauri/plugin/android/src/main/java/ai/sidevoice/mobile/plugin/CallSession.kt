@@ -80,7 +80,7 @@ internal object CallSession {
      * call stays the app's own), if it is running.
      */
     fun audioReady(session: Session) {
-        if (get(session.id) != null) session.report(mapOf("type" to "audio", "active" to true))
+        if (get(session.id) != null) session.report(mapOf("type" to "audio"))
     }
 
     /** What names one session's call to the system's Telecom (its address). */
