@@ -109,10 +109,10 @@ part, `mobile/tauri/js/mobile-bridge.js`, which assembles `host`:
 | `microphone` | The system's own permission, never the webview's: AVFoundation's on iOS, the runtime permission on Android (`sidevoice-shared-tauri`'s `platform/microphone`). `openSettings` opens the app's page of the system's settings, and `help(language)` gives the app's own words for a blocked microphone on this phone (`mobile/tauri/i18n/native/<language>.json`, all eleven languages, English the fallback; D-HOST-OS). |
 | `pairings` | The pairings in the app's private storage (`mobile/tauri/src/pairings.rs`), not the webview's. |
 | `presence` | `{ media: "app" }`: the app owns the call's audio, so the page registers no Media Session and plays no Now Playing element of its own. `screenAwake` keeps the screen on during a call when the person asked for it (Settings, Call): the page asks the app's own `keep_screen_on`, which sets iOS `isIdleTimerDisabled` / Android `FLAG_KEEP_SCREEN_ON` (below), since a phone's webview has no Screen Wake Lock that holds. The app answers the headset's play/pause and the lock screen's (the shared plugin's `platform/media_controls`: MediaPlayer on iOS, a `MediaSession` held by the call's service on Android; docs/MEDIA_CONTROLS.md). |
-| `shortcuts` | The headset's presses, the only shortcuts a phone has (docs/BRIDGE.md → "The shortcuts" → "The mobile app"): `get`, `subscribe` and `setHeadset`, reporting the `headset` group alone (`shortcuts: {}`, `inApp: false`) with what each press can do on this phone (`actions`, from the shared media controls' `presses`), so Settings › Shortcuts shows only that, with no platform check in the page. Single press: mute, and the double press: nothing, until chosen (say one thing, skip what is playing, or mute), where the press can do it. Kept in `headset.json` of the app's own files (`mobile/tauri/src/bridge.rs` (`headset`)), untouched by what a press can do; what the presses do is `shared/headset`'s, shared with the desktop. **iOS**: in a call only the AirPods / Beats Press to Mute reaches the app (a headset's other presses are hands-free call control, which goes to CallKit), opted in at launch through `AVAudioApplication` (docs/MEDIA_CONTROLS.md): the single press is reported as the system's mute alone and there is no double press, so the page shows a line and no choice. No Now Playing, no remote commands, at any time. **Android**: both presses, every action: the call service's `MediaSession` (`onPlay`, `onPause`, and `onSkipToNext` for the double press: the framework turns a headset's PLAY_PAUSE or HEADSETHOOK pressed twice within the system's double-tap time into it, with skip-to-next advertised only while the double press has an action, so that a single press is immediate otherwise), released with the service at hang-up. With "Treat calls as system calls" on, the system mutes: `managedBySystem`, the rows are read-only. |
+| `shortcuts` | The headset's presses, the only shortcuts a phone has (docs/BRIDGE.md → "The shortcuts" → "The mobile app"): `get`, `subscribe` and `setHeadset`, reporting the `headset` group alone (`shortcuts: {}`, `inApp: false`) with what each press can do on this phone (`actions`, from the shared media controls' `presses`), so Settings › Shortcuts shows only that, with no platform check in the page. Single press: mute, and the double press: nothing, until chosen (say one thing, skip what is playing, or mute), where the press can do it. Kept in `headset.json` of the app's own files (`mobile/tauri/src/bridge.rs` (`headset`)), untouched by what a press can do; what the presses do is `shared/headset`'s, shared with the desktop. **iOS**: in a call only the AirPods / Beats Press to Mute reaches the app (a headset's other presses are hands-free call control, which iOS gives only to CallKit calls), opted in at launch through `AVAudioApplication` (docs/MEDIA_CONTROLS.md): the single press is reported as the system's mute alone and there is no double press, so the page shows a line and no choice. No Now Playing, no remote commands, at any time. **Android**: both presses, every action: the call service's `MediaSession` (`onPlay`, `onPause`, and `onSkipToNext` for the double press: the framework turns a headset's PLAY_PAUSE or HEADSETHOOK pressed twice within the system's double-tap time into it, with skip-to-next advertised only while the double press has an action, so that a single press is immediate otherwise), released with the service at hang-up. With "Treat calls as system calls" on, the system mutes: `managedBySystem`, the rows are read-only. |
 | `reach` | `{ plainHttpPrivate: true }`, as on the desktop. |
 | `deviceName` | The name the person gave the phone (`mobile/tauri/src/platform/device_name`), read when the window is made: on Android `Settings.Global` `device_name`, else `Settings.Secure` `bluetooth_name`, else the model (`Samsung SM-A600FN`), with no permission; on iOS `UIDevice.current.name`, which since iOS 16 is the generic model ("iPhone") without the user-assigned-device-name entitlement. Without it the page would name the phone from the webview's user agent ("Chrome on Android"). |
-| `debug` | The developer options of a nightly or a dev build (docs/BRIDGE.md → "The developer options"); absent in a release. One switch, `systemCall` ("Treat calls as system calls", off by default: "The system's call" below), kept in `developer-options.json` of the app's own files and set through the app's own `developer_options` command (`mobile/tauri/src/developer_options.rs`). |
+| `debug` | The developer options of a nightly or a dev build (docs/BRIDGE.md → "The developer options"); absent in a release. One switch, on Android only, `systemCall` ("Treat calls as system calls", off by default: "The system's call" below; `available` is empty on iOS), kept in `developer-options.json` of the app's own files and set through the app's own `developer_options` command (`mobile/tauri/src/developer_options.rs`). |
 
 | `build` | What this build is, in the desktop's shape (docs/BRIDGE.md → "The build"): `{channel, version, commit?, date?}`. `cargo xtask mobile build` and `testflight` tell the build script (`mobile/tauri/build.rs`) the channel: `nightly` on CI, so every build shipped today (TestFlight, the signed APK) is a nightly with its `commit` and `date`, `dev` on a laptop, `SIDEVOICE_BUILD_CHANNEL` overriding; `version` is `tauri.conf.json`'s. The page unlocks its Developer options by the channel (Settings → Advanced, the Build row tapped 10 times; nightly only). |
 | `codeScanner` | `{ permission(), request(), scan(), cancel(), openSettings() }`: the camera that scans the pairing QR code a machine shows ("Scanning the pairing code" below). |
@@ -134,9 +134,9 @@ through `run` (the call's service hangs up through it).
   the calls and lets the models go, as on the desktop.
 - **The call's lifecycle** (D-CALL-LIFECYCLE, `mobile/tauri/src/call.rs`), the same on both phones: the green call button
   starts the call, the red one ends it.
-  - **The room's call** is the app's own call, and a phone call of the system's own only while the nightly developer option
-    "Treat calls as system calls" is on ("The system's call" below: a CallKit call on iOS, the call's foreground service and its
-    Telecom call on Android; off, Android's foreground service without Telecom, and on iOS the audio session alone): the page reports the call to the app's own
+  - **The room's call** is the app's own call (Android's foreground service; on iOS the audio session and the Live
+    Activity), and, on Android, a phone call of the system's own only while the nightly developer option "Treat calls as
+    system calls" is on ("The system's call" below: the service adds a Telecom call): the page reports the call to the app's own
     `call_state`, with its page's number (asked once from `call_page`, so a report of a replaced page that reaches the
     app late changes nothing), and one thread of the app (`RoomCall`) takes the reports, the page changes and the
     service's own end in order. The service starts when the report says joined (a press of the green button, with the app in
@@ -144,16 +144,14 @@ through `run` (the call's service hangs up through it).
     A start the system refuses is logged by its code (`not-visible`, `microphone-permission`, …), and the call goes on in
     front. The service ending on its own (Hang up in its notification, the app removed from the recents list, the
     system) hangs up the call on the page (`window.__sidevoiceHost.run({command: "hang-up"})`). The media controls follow `call_state` too, and the
-    call's service owns the Android media session; on iOS they show nothing while the CallKit call lasts.
+    call's service owns the Android media session.
   - **The call's audio** holds the audio session (iOS): sidevoice-shared's host tells the app before the first voice
     call's audio opens and after the last one's has stopped (`Hooks::calls`, `CallActivity`; the idle state that answers
     a stop, which sidevoice-voice sends once its audio is closed; the desktop does nothing there). Every voice call
     counts, a try in Settings too. A session the system will not activate refuses the call with its code
-    (`audio-session-activate-failed`). While the room's call is a CallKit call, CallKit activates and deactivates the
-    session, not the app: the first voice call's audio waits for `provider(_:didActivate:)` (up to 5 s; past it, or while
-    CallKit holds the call, the voice call is refused with `audio-session-activate-failed`: the app never activates a
-    session CallKit owns), and the last one's end leaves the deactivation to CallKit. On Android the same wait holds
-    for Telecom: setting the call active switches the audio mode to communication and the route to the loudspeaker, and
+    (`audio-session-activate-failed`). On Android, while the room's call is a Telecom call, the first voice call's audio
+    waits for Telecom (up to 5 s; past it the voice call is refused with `audio-session-activate-failed`):
+    setting the call active switches the audio mode to communication and the route to the loudspeaker, and
     AAudio cuts off any stream open across that (a spurious "audio device unavailable" at the call's start), so the
     first voice call's audio opens only once the call's service reports `audio`: Telecom made the call active and its
     route settled, or at once when Telecom refuses the call (it stays the app's own), or after 3 s whatever Telecom is
@@ -167,9 +165,8 @@ through `run` (the call's service hangs up through it).
   override lasts until the route changes; headphones, a car or AirPlay are left as the system chose. Android has no
   session to declare. **Not verified on a device yet**; see
   "Not verified" below.
-- **Background audio** (iOS): `UIBackgroundModes` `audio` and `voip` in `mobile/tauri/Info.ios.plist`: `audio` so a call
-  goes on with the screen locked, `voip` because CallKit refuses every call of an app without it (unentitled), and the call
-  then has no call UI; `cargo xtask mobile check-ios` checks both on the app as built. Android keeps the call's process with its foreground service (above), which runs for exactly the call.
+- **Background audio** (iOS): `UIBackgroundModes` `audio` in `mobile/tauri/Info.ios.plist`, so that a call goes on with the
+  screen locked, and no other mode; `cargo xtask mobile check-ios` checks it on the app as built. Android keeps the call's process with its foreground service (above), which runs for exactly the call.
 - **HTTPS on Android.** The engine's `reqwest` verifies certificates with `rustls-platform-verifier`, whose Android side is
   Kotlin: the Android library of `mobile/tauri/plugin` adds it to the app's Gradle build (from the crate's own Maven directory,
   which `cargo metadata` finds, at the version Cargo.lock resolves; `consumer-rules.pro` keeps it from R8), and the app
@@ -199,8 +196,7 @@ the lock screen and Control Center on iOS, the call notification's controls on A
 pass the verifier on Android; that the xcframework is embedded and signed in an iOS archive; and the APK's libraries
 loading on a phone. The pairing code's scanner: the camera prompt and a denial on each phone (and the Settings link after a
 denial), a QR from a screen and from paper read in the page's viewfinder, Cancel and the system's back gesture during a scan, the web view
-becoming opaque again after a scan, and a scan with the app sent to the background. The system's call: the CallKit call on the lock screen and in the in-call screen, its mute, end and hold, and the
-audio starting only once CallKit activates the session; the Telecom call in a Bluetooth or car kit, its mute and
+becoming opaque again after a scan, and a scan with the app sent to the background. The system's call: the Telecom call in a Bluetooth or car kit, its mute and
 disconnect, a phone call holding it, the loudspeaker chosen, and what Telecom's communication mode does to the call's
 audio (cpal's streams are not `VOICE_COMMUNICATION`, cpal#995).
 
@@ -282,61 +278,51 @@ below, "Android's card").
   pause, hang up) is the call's decision, not the service's.
 - The Rust side is `start_call_service(app, details, on_event)`, `update_call_service(app, details)` and
   `stop_call_service(app)` of `sidevoice-mobile-plugin` (`call_service.rs`); the app's call code reaches the service through
-  them. On iOS the same functions run the CallKit call ("The system's call" above); the call stays alive there through
-  CallKit and the `audio` and `voip` background modes.
+  them. On iOS there is no service: the same functions start, update and end the call's Live Activity, and the call stays
+  alive through the `audio` background mode.
 - The manifest declares `RECORD_AUDIO`, the foreground-service permissions (microphone, media playback and phone call),
   the Telecom ones ("The system's call" above) and `POST_NOTIFICATIONS`; asking the
   person for the microphone and for notifications is the microphone permission's row. Without notifications allowed
   (Android 13 and later) the service runs and the system lists it, but shows no notification.
 
-## The system's call (CallKit, Telecom)
+## The system's call (Android: Telecom)
 
-**Off by default** (D-NO-CALLKIT-DEFAULT, operator 2026-11-02): the room's call is the app's own, with the system owning
-neither the lock screen, nor the headset's buttons. With the nightly developer option "Treat calls as system calls" off, no
-`CXProvider` is made on iOS (the first system's call makes it) and nothing is registered with Telecom on Android (the call's
-foreground service runs, with its own focus and its card, "The call surface" below); the audio session is the app's, activated without
-waiting for the system (`call_activates_audio(false)`), and the media controls are the app's (`call_replaces_media_controls(false)`).
+**Android only, and off by default** (operator, 2026-11-02). iOS has none: the app does not use CallKit, which Apple does not
+accept in apps sold in China, nor the `voip` background mode it needs; the call's surface there is the Live Activity
+(below). With the nightly developer option "Treat calls as system calls" off, nothing is registered with Telecom (the call's
+foreground service runs, with its own focus and its card, "The call surface" below), and the call's audio opens
+without waiting for the system.
 The option is read when each call starts; one call keeps the kind it started with. The rest of this section is what the
 option turns on.
 
-The room's call is then a phone call of the system's own, so the lock screen, the system's in-call screens and a Bluetooth or car
-kit show it and act on it (operator, 2026-11-02, after a device test showed only a Now Playing card). It is the plugin's
+The room's call is then a phone call of the system's own, so the system's in-call screens and a Bluetooth or car
+kit show it and act on it. It is the plugin's
 call service (`sidevoice-mobile-plugin`'s `call_service`), started and ended as above (`mobile/tauri/src/call.rs`).
 
-- **iOS: CallKit**, in Rust (`plugin/src/platform/call_service/ios.rs`, objc2's CallKit bindings; the plugin has no Swift).
-  One `CXProvider`, made by the first system's call: audio only, one call at a time, not in the Phone app's Recents, the mark in one
-  ink as its icon (`plugin/assets/call-icon.png`, `npm run icons`). The green button asks a `CXCallController` for a
-  `CXStartCallAction` whose handle is the conversation's title (the app's name before one is chosen); the provider reports
-  it connecting, and connected when CallKit activates its audio. The red button asks for a `CXEndCallAction`; an end the app
-  did not ask for (the in-call screen, the lock screen, a headset, a car kit) hangs up the page's call. A refusal (code
-  `call-refused`, CallKit's error in the log) leaves the call the app's own: its own audio session and the AirPods / Beats Press to Mute (docs/MEDIA_CONTROLS.md).
-- **Android: Core-Telecom** (`androidx.core:core-telecom`), in the call's service (`CallService.kt`): once it is in the
+- **Core-Telecom** (`androidx.core:core-telecom`), in the call's service (`CallService.kt`): once it is in the
   foreground it adds a self-managed outgoing audio call, named after the conversation, and sets it active. Telecom holds the
   call's audio from then (the mode, the focus, the route), so the service gives up its own focus request (a loss reported
-  meanwhile is given back as a gain) and chooses the loudspeaker over the earpiece (as iOS does). The notification stays
+  meanwhile is given back as a gain) and chooses the loudspeaker over the earpiece (as the app does on iOS). The notification stays
   the app's card, without its audio switch (the route is Telecom's then). A disconnect from outside the app ends the
   service as its notification's Hang up does (`hang-up`); Telecom ending the call otherwise is `system`. Telecom refusing
   the call (an emergency call on, the registration failing) leaves the call the app's own: the service's focus.
   The manifest adds `MANAGE_OWN_CALLS` (granted at install), `FOREGROUND_SERVICE_PHONE_CALL` (the service is also of type
   `phoneCall`) and `MODIFY_AUDIO_SETTINGS` (below).
-- **Mute.** A mute or unmute from the system's side (CallKit's `CXSetMutedCallAction`, Telecom's `isMuted`) is the voice
+- **Mute.** A mute or unmute from the system's side (Telecom's `isMuted`) is the voice
   host's native mute of the call ("The call surface" below), and is set on the page's own mute, as the person's (`window.__sidevoiceHost.run({command: "mute", muted, page, since})`; nothing when it is
   so already), carrying the call it is for as the interruptions' commands do. The page's mute goes the other way when it
-  changes: as a `CXSetMutedCallAction` the app asks for, and on Android as the system's microphone mute (turned off again
+  changes: as the system's microphone mute (turned off again
   when the call ends, if the service turned it on), so a car kit shows what the page shows.
-- **Hold.** The system holding the call (another call taking its place: `CXSetHeldCallAction`, Telecom's `onSetInactive`)
+- **Hold.** The system holding the call (another call taking its place: Telecom's `onSetInactive`)
   pauses it as an interruption does (D-AUDIO-FOCUS, "Audio interruptions" below), and taking it off hold resumes it.
-- **The title** follows the conversation: CallKit gets a call update, Android's notification a new name (Telecom's own
+- **The title** follows the conversation: the notification gets a new name (Telecom's own
   name for the call is the one it started with: Core-Telecom 1.0 has no update for it).
-- **The media controls** (docs/MEDIA_CONTROLS.md): on iOS none while the CallKit call lasts (no second card on the lock
-  screen; a headset's buttons come through CallKit); on Android the media session stays, without a card, because Telecom
-  leaves a self-managed call's headset buttons to the app.
-- **App Store.** Apple does not accept CallKit in apps sold in China: the app's availability there is an operator decision
-  before a release.
+- **The media controls** (docs/MEDIA_CONTROLS.md): the media session stays, without a card, because Telecom leaves a self-managed
+  call's headset buttons to the app.
 
 ## The call surface
 
-The call's own surfaces, drawn by the app rather than by the system's call (D-NO-CALLKIT-DEFAULT): the iOS Live Activity
+The call's own surfaces, drawn by the app: the iOS Live Activity
 (the Lock Screen card and the Dynamic Island) and Android's ongoing call notification. Their design is
 research/live-activity-design-2026-11-02 (HANDOVER.md); this is how their data gets there and how they act on the call.
 
@@ -424,8 +410,7 @@ The iOS face of the call surface: the Lock Screen card and the Dynamic Island (c
 drawn as research/live-activity-design-2026-11-02 measures them (HANDOVER.md §4–§6, spec/GEOMETRY.md). It exists only
 while the app's own call does: the app starts it when its call starts (the app is in front then), updates it with every
 change of the call surface, and ends it at once (`.immediate`) when the call ends; one an earlier run left is ended when
-the app starts. With the developer option "Treat calls as system calls" on, none is started: the system draws that call
-itself (D-NO-CALLKIT-DEFAULT). Nothing runs before iOS 16.1 or while the person has turned Live Activities off for the app;
+the app starts. Nothing runs before iOS 16.1 or while the person has turned Live Activities off for the app;
 its buttons need iOS 17 (before that it only shows the call).
 
 - **Where the code is.** ActivityKit has no Objective-C API, so the activity is Swift, in one local package,
@@ -433,7 +418,7 @@ its buttons need iOS 17 (before that it only shows the call).
   app and by the widget extension, and `CallActivityApp` (start, update, end; the app only). The
   Rust side (`mobile/tauri/plugin/src/platform/call_surface/ios.rs`) reaches it by name, `SidevoiceCallActivity`
   (`start:`, `show:`, `end`, each with the call's details as JSON), from the call's service functions
-  (`start_call_service` for the app's own call, `update_call_service`, `stop_call_service`).
+  (`start_call_service`, `update_call_service`, `stop_call_service`).
 - **The Xcode project** gets it through the Tauri CLI's own input for it, a custom XcodeGen template
   (`mobile/tauri/ios-project.yml`, `bundle > iOS > template`): the CLI's template plus the package, the app's file
   (`mobile/tauri/apple/App`), the buttons' App Intents (`mobile/tauri/apple/Intents`, compiled into the app and into the

@@ -76,7 +76,7 @@ import java.io.File
  *
  * **The call's audio waits for Telecom.** Setting the call active switches the audio mode to communication and the route
  * to the loudspeaker, and AAudio cuts off any stream open across that change. So the app opens the call's microphone and
- * speaker only once the service reports `audio` (as iOS waits for CallKit's activation): when Telecom has made the call
+ * speaker only once the service reports `audio`: when Telecom has made the call
  * active and its route has settled, or at once when the call stays the app's own (Telecom refused it), or past
  * [AUDIO_READY_LIMIT_MS] whatever Telecom is doing. Logged (`SidevoiceCall`) with which of them it was.
  */
@@ -589,7 +589,7 @@ class CallService : Service() {
     /**
      * The call's media session, made for [mine] and only while it runs: Android hands it a headset's or a car's play/pause (a
      * press arrives as pause while the call plays, as play while it is muted), which go to the shared plugin
-     * ([MediaControls.command]; two presses within the double-tap time arrive as `onSkipToNext`, the double press) and from there to the call (D-NO-CALLKIT-DEFAULT: the headset's buttons are the call's). No
+     * ([MediaControls.command]; two presses within the double-tap time arrive as `onSkipToNext`, the double press) and from there to the call (the headset's buttons are the call's). No
      * notification shows it (the card is the call's), so it draws no media card; its Hang up custom action stays for a
      * controller that asks.
      */

@@ -105,7 +105,7 @@
         }
         return true;
       },
-      // The system's own call (CallKit, Android's Telecom) was muted or unmuted from outside the page: its in-call screen, a
+      // The system's own call (Android's Telecom) was muted or unmuted from outside the page: its in-call screen, a
       // Bluetooth or car kit. The page's mute is set to that, as the person's own (it is the person who asked); asking for
       // what it is already does nothing, so the app hearing back its own change is harmless.
       mute: (request, state, actions) => {
@@ -143,7 +143,7 @@
 
   /** The developer options (nightly and dev builds): sidevoice-web's hidden "Developer options" section, onto the
    *  `developer_options` command (docs/BRIDGE.md -> "The developer options"), as the desktop's `host.debug`. The one switch
-   *  a phone has is `systemCall`: whether the call is a system's call (CallKit, Telecom). It reads live: what the app kept (asked
+   *  a phone has is `systemCall`: whether the call is a system's call (Android's Telecom; an iPhone has none). It reads live: what the app kept (asked
    *  again as each page loads, the injected snapshot being from the app's start), then what the last `set` took. */
   function debug(initial, changed) {
     const SWITCHES = ["systemCall"];

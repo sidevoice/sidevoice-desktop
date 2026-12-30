@@ -524,6 +524,14 @@ test("host.debug is the phone's one developer switch, only where the app offers 
   assert.equal(JSON.stringify(invoked.filter(([command, args]) => command === "developer_options" && args.action === "set")), JSON.stringify([["developer_options", { action: "set", name: "systemCall", enabled: true }]]));
 });
 
+test("host.debug lists no switch on a phone whose call cannot be a system's call (an iPhone)", async () => {
+  const { api, invoked } = install("tauri://localhost", undefined, true, null, null, null, undefined, { available: [], systemCall: false });
+  assert.deepEqual([...api.host.debug.available], []);
+  assert.equal(api.host.debug.systemCall, false);
+  await assert.rejects(api.host.debug.set("systemCall", true), { key: "bad_request" });
+  assert.equal(invoked.some(([command]) => command === "developer_options"), false);
+});
+
 test("host.debug after a reload reads the app's live state, not the snapshot the script was built with", async () => {
   // The script's text is fixed at the app's start (systemCall off); the person turned it on since, and reloads the page.
   live.debug = { available: ["systemCall"], systemCall: true };

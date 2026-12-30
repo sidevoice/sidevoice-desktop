@@ -3,7 +3,7 @@
 //! (`call.rs`) carries out. So its decisions are tested without a phone.
 //!
 //! Interruptions that end (a phone call, an alarm: iOS `began`/`ended`, Android `lost-transient`/`gained`, and the system's
-//! call put on hold and taken off it, CallKit's or Telecom's) pause the call at the first and resume it at the last end. Those that do not end by themselves (iOS `shouldResume` false or an audio
+//! call put on hold and taken off it) pause the call at the first and resume it at the last end. Those that do not end by themselves (iOS `shouldResume` false or an audio
 //! session that could not be taken back; Android a focus lost for good or refused) leave the call paused until the person
 //! unmutes; on Android the focus is then asked for again, and the playback is released only once it is granted.
 use sidevoice_mobile_plugin::FocusState;
@@ -27,7 +27,7 @@ pub enum Source {
     Session,
     /// Android: the call's audio focus was lost.
     Focus,
-    /// The system's call (CallKit, Telecom) was put on hold: another call took its place.
+    /// The system's call (Telecom) was put on hold: another call took its place.
     System,
 }
 

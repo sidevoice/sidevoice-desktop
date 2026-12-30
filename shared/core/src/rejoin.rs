@@ -2,7 +2,7 @@
 //! phone can go while the person is in a call: it reloads, or the system ends the web view's process. The call is not the
 //! person's to end then, so the app remembers it: which conversation it was on, and since when the page has been away. The
 //! page that loads next is told to join that call again, once, if it comes back within [`WINDOW`], and has [`JOIN_WAIT`]
-//! to be in a call. Until one of those ends the loss, the call's native side (service, Live Activity, CallKit/Telecom) stays
+//! to be in a call. Until one of those ends the loss, the call's native side (service, Live Activity, Telecom's call) stays
 //! as it was: the person's call does not look hung up for the seconds the page is away.
 //!
 //! Only the page's own words end a call for good: a hang-up it reported (the call is no longer joined in its last report) or
