@@ -1,12 +1,11 @@
 //! iOS: the web view is made to fill its parent view's bounds (wry creates it with the parent's `frame`, which is in
-//! the parent's parent's coordinates), and the window and the view controller's view get the system background, so what
-//! the page does not cover shows the system's background (light or dark with the device) instead of the window's unset
-//! colour. Its scroll view cannot be pinch-zoomed: an app is not a document, and a zoomed-out page left the screen black
-//! around it. Its scroll view adds no safe-area inset of its own (the page owns the safe areas), or WebKit lays the page out
-//! 96 points short of the screen and the strip below it shows black. On an iPad it ends where the keyboard starts
-//! (`end_at_keyboard`). The window is only there once the view is on screen, so
-//! this runs again after the page loads. The edge swipe from the left goes back in the page's history
-//! (`allow_back_gesture`).
+//! the parent's parent's coordinates), and the window and the view controller's view get a background, so what the page
+//! does not cover shows the system's (light or dark with the device), or on an iPad the page's own (`page_ground`), instead
+//! of the window's unset colour. Its scroll view cannot be pinch-zoomed: an app is not a document, and a zoomed-out page
+//! left the screen black around it. Its scroll view adds no safe-area inset of its own (the page owns the safe areas), or
+//! WebKit lays the page out 96 points short of the screen and the strip below it shows black. On an iPad it ends where the
+//! keyboard starts (`end_at_keyboard`). The window is only there once the view is on screen, so this runs again after the
+//! page loads. The edge swipe from the left goes back in the page's history (`allow_back_gesture`).
 use super::Os;
 use block2::RcBlock;
 use objc2::{
@@ -97,6 +96,12 @@ fn end_at_keyboard(web_view: &UIView, container: &UIView) -> bool {
     true
 }
 
+/// The page's own ground (the interface's `--sv-bg`), which is light whatever the device is set to. An iPad shows it under the
+/// web view that ends at the keyboard: around a minimized keyboard's bar, and at a docked one's round corners.
+fn page_ground() -> Retained<UIColor> {
+    UIColor::colorWithRed_green_blue_alpha(252.0 / 255.0, 252.0 / 255.0, 254.0 / 255.0, 1.0)
+}
+
 /// Asks the page what it measures (the viewport, the document, the root element and the backgrounds) and logs the answer:
 /// the web view's side of a layout the native side cannot see.
 /// What `log_page`'s script answers that is logged: sizes in CSS pixels.
@@ -145,11 +150,13 @@ impl Os for Native {
             return;
         };
         lock_zoom(web_view);
-        let ground = UIColor::systemBackgroundColor();
         if let Some(container) = controller.view() {
-            if !end_at_keyboard(web_view, &container) {
+            let ground = if end_at_keyboard(web_view, &container) {
+                page_ground()
+            } else {
                 web_view.setFrame(container.bounds());
-            }
+                UIColor::systemBackgroundColor()
+            };
             container.setBackgroundColor(Some(&ground));
             if let Some(window) = container.window() {
                 window.setBackgroundColor(Some(&ground));

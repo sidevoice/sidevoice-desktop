@@ -769,7 +769,7 @@ fn run_app() {
                     }
                 })
                 .build()?
-                // The page owns the safe areas: the web view fills the screen, on the system's background (`platform::webview`).
+                // The page owns the safe areas: the web view fills the screen (`platform::webview`).
                 .with_webview(|webview| {
                     platform::webview::fill_screen(&webview);
                     // The system's back (iOS: the edge swipe) goes back in the page's history, where Settings keeps its levels.
