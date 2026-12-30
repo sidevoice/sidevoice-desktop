@@ -586,7 +586,7 @@ the keystore file instead of `ANDROID_UPLOAD_KEYSTORE_B64`.
 
 `.github/workflows/mobile-testflight.yml` signs the iOS app and uploads it to TestFlight. It runs on every push to `main`
 (no path filter, like the signed Android build) and by hand (Actions → mobile-testflight → Run workflow, on `main`), and on a
-release's tag ("Release" below); never on a pull request, and every other mobile build stays unsigned with no secret. Uploads never overlap and a running one is
+release's tag ("Release" below); never on a pull request, and every other mobile build stays unsigned with no secret. Uploads of one ref never overlap and a running one is
 never cancelled (`cancel-in-progress: false`); GitHub keeps only one pending run per concurrency group, so pushes that land
 during an upload collapse into the newest one. Its one step is `cargo xtask mobile testflight --build-number <run number>`
 (`xtask/src/mobile/testflight.rs`):
