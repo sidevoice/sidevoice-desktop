@@ -240,21 +240,19 @@ enum CallLinks {
     static let conversations = URL(string: "sidevoice://conversations")!
 }
 
-/// How the card and the expanded island say the state: in words, as its icon alone (the words stay its accessible name), or as
-/// its icon with the word beside it where the icon alone is not clear (working, speaking). The one switch between them; the
-/// ones not chosen go, and this with them.
-public enum StateDisplay {
-    case words, icon, named
-    public static var current = StateDisplay.words
-
-    /// Whether `phase`'s icon has its word beside it.
-    static func names(_ phase: CallState.Phase) -> Bool {
-        current == .named && (phase == .working || phase == .speaking)
+extension CallState.Phase {
+    /// How the card and the expanded island say the state (D-LA-STATE-ICONS): its icon and its word, or, in the person's turn and
+    /// while their words are sent, the app's pill with the icon alone, whose name is the word.
+    var named: Bool {
+        switch self {
+        case .idle, .working, .speaking, .holding, .offline: true
+        case .listening, .transcribing, .said: false
+        }
     }
 }
 
-/// The state's line. In words: its dot and its words, in the text's ink. As an icon: the icon alone, named by the words, or with
-/// them beside it (`StateDisplay.names`). While working, all end in a system timer since the working phase began (no other state shows a time).
+/// The state's icon and its word, in the text's ink; while working, then a system timer since the working phase began (no other
+/// state shows a time). Where the word does not fit whole, the icon alone, named by it.
 @available(iOS 16.1, *)
 struct StateLine: View {
     var state: CallState
@@ -263,31 +261,22 @@ struct StateLine: View {
     var lineHeight: CGFloat
 
     var body: some View {
-        if StateDisplay.current == .words || StateDisplay.names(state.phase) {
+        ViewThatFits(in: .horizontal) {
             HStack(spacing: 6) {
-                if StateDisplay.current == .words {
-                    Circle().fill(Tone.of(state.phase, dark: palette.dark).light).frame(width: 8, height: 8)
-                } else {
-                    StateGlyph(phase: state.phase, dark: palette.dark, size: lineHeight).accessibilityHidden(true)
-                }
+                icon.accessibilityHidden(true)
                 label
                     .font(DMSans.font(size, 650))
                     .foregroundStyle(palette.text)
                     .line(lineHeight)
             }
-        } else {
-            HStack(spacing: 7) {
-                StateGlyph(phase: state.phase, dark: palette.dark, size: lineHeight)
-                    .accessibilityElement(children: .ignore)
-                    .accessibilityLabel(state.words.state)
-                    // Your words just sent: the page has no word for the tick, so there is nothing to read.
-                    .accessibilityHidden(state.words.state.isEmpty)
-                if let time {
-                    time.font(DMSans.font(size, 600)).foregroundStyle(palette.text2).line(lineHeight)
-                }
+            HStack(spacing: 6) {
+                icon.accessibilityElement(children: .ignore).accessibilityLabel(state.words.state)
+                time?.font(DMSans.font(size, 600)).foregroundStyle(palette.text2).line(lineHeight)
             }
         }
     }
+
+    private var icon: some View { StateGlyph(phase: state.phase, dark: palette.dark, size: lineHeight) }
 
     private var label: Text {
         guard let time else { return Text(state.words.state) }
@@ -303,22 +292,80 @@ struct StateLine: View {
     }
 }
 
-/// The app's own icons (sidevoice-web, ui/icons: Tabler's drawings, MIT; the person's turn, TurnMark's lines), copied into
-/// Icons.xcassets. No SF Symbol is any of them: SF's are filled, and there is none for the turn's lines, a struck tray or a
+/// The person's turn as the app draws it (sidevoice-web, TurnMark): five lines standing while they speak, lying as text while it
+/// is transcribed, and two of them the sent tick once it is sent. The same five strokes in the three, so a Live Activity's update
+/// turns one drawing into the next; a drawing without motion under Reduce Motion and on Always-On.
+@available(iOS 16.1, *)
+struct TurnLines: View {
+    var phase: CallState.Phase
+    var size: CGFloat
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.isLuminanceReduced) private var reduced
+
+    /// In the app's units: a 27 × 21 box.
+    static let box = CGSize(width: 27, height: 21)
+    private var unit: CGFloat { size / 25 }
+
+    /// A stroke: its middle, its length between its round ends, its angle, its thickness.
+    struct Stroke {
+        var x: CGFloat
+        var y: CGFloat
+        var length: CGFloat
+        var degrees: Double
+        var thickness: CGFloat = 3
+        var shown = true
+    }
+
+    static func stroke(_ index: Int, _ phase: CallState.Phase) -> Stroke {
+        let lying: [CGFloat] = [24, 18, 24, 21, 13]
+        let text = Stroke(x: 1.5 + lying[index] / 2, y: 1.5 + 4.5 * CGFloat(index), length: lying[index], degrees: 0)
+        switch phase {
+        case .listening:
+            return Stroke(x: 1.5 + 6 * CGFloat(index), y: 10.5, length: [11.1, 12.7, 13.5, 12.3, 10.6][index], degrees: 90)
+        case .said:
+            // The tick (Tabler's check, 24 a side): its long stroke and its short one.
+            switch index {
+            case 1: return Stroke(x: 16.625, y: 10.5, length: 14.73, degrees: -45, thickness: 2.08)
+            case 3: return Stroke(x: 8.81, y: 13.1, length: 7.37, degrees: 45, thickness: 2.08)
+            default: return Stroke(x: 13.5, y: 10.5, length: 0, degrees: 0, shown: false)
+            }
+        default:
+            return text
+        }
+    }
+
+    var body: some View {
+        ZStack {
+            ForEach(0..<5, id: \.self) { index in
+                let stroke = Self.stroke(index, phase)
+                Capsule()
+                    .frame(width: (stroke.length + stroke.thickness) * unit, height: stroke.thickness * unit)
+                    .rotationEffect(.degrees(stroke.degrees))
+                    .offset(x: (stroke.x - Self.box.width / 2) * unit, y: (stroke.y - Self.box.height / 2) * unit)
+                    .opacity(stroke.shown ? 1 : 0)
+            }
+        }
+        .frame(width: Self.box.width * unit, height: Self.box.height * unit)
+        .animation(reduceMotion || reduced ? nil : Self.turning, value: phase)
+    }
+
+    /// Within the 2 s a Live Activity's animation may last, and short enough for a turn that is taken up again at once.
+    static let turning = Animation.spring(response: 0.45, dampingFraction: 0.85)
+}
+
+/// The app's own icons (sidevoice-web, ui/icons: Tabler's drawings, MIT), copied into Icons.xcassets; the person's
+/// turn is `TurnLines`. No SF Symbol is any of them: SF's are filled, and there is none for a struck tray or a
 /// handset that ends a call.
 enum AppIcon: String {
     case mic, micOff = "mic-off", hangUp = "hang-up", skip, cancel
-    case listening = "state-listening", transcribing = "state-transcribing", said = "state-said", working = "state-working"
-    case speaking = "state-speaking", holding = "state-holding", offline = "state-offline"
+    case working = "state-working", speaking = "state-speaking", holding = "state-holding", offline = "state-offline"
 
-    /// The icon in a `size` box, in the foreground's colour. The turn's lines are wider than tall (27 × 21): in proportion to
-    /// the others, a little out of the box at each side.
-    @ViewBuilder func image(_ size: CGFloat) -> some View {
-        let lines = self == .listening || self == .transcribing
+    /// The icon in a `size` box, in the foreground's colour.
+    func image(_ size: CGFloat) -> some View {
         Image(rawValue, bundle: .module)
             .renderingMode(.template)
             .resizable()
-            .frame(width: lines ? size * 1.08 : size, height: lines ? size * 0.84 : size)
+            .frame(width: size, height: size)
     }
 }
 
@@ -335,9 +382,8 @@ struct StateGlyph: View {
             switch phase {
             // The app's plain dot: resting has no icon there.
             case .idle: Circle().frame(width: size * 0.5, height: size * 0.5).frame(height: size)
-            case .listening: AppIcon.listening.image(size)
-            case .transcribing: AppIcon.transcribing.image(size).modifier(Blink())
-            case .said: AppIcon.said.image(size)
+            case .listening, .said: TurnLines(phase: phase, size: size)
+            case .transcribing: TurnLines(phase: phase, size: size).modifier(Blink())
             case .working: AppIcon.working.image(size).modifier(Blink())
             case .speaking: AppIcon.speaking.image(size)
             case .holding: AppIcon.holding.image(size)

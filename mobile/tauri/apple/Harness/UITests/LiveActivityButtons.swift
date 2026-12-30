@@ -55,6 +55,19 @@ final class LiveActivityButtons: XCTestCase {
         XCTAssertEqual(heard(app), ["hang-up"])
     }
 
+    /// The pill's ×: what it answers to is as large as a finger needs, larger than the pill.
+    func testLockScreenCancelSend() {
+        guard let app = call(Fixture.details("transcribing"), answers: ["cancel-send": Fixture.details("idle")]) else { return }
+        showLockScreen()
+        let cancel = control(es.cancelSend)
+        XCTAssertGreaterThanOrEqual(cancel.frame.height, 44, "\(cancel.frame)")
+        XCTAssertGreaterThanOrEqual(cancel.frame.width, 44, "\(cancel.frame)")
+        tap(es.cancelSend, in: .lock, sees: state(es.states["idle"]!), retry: true)
+        XCUIDevice.shared.press(.home)
+        settle(1)
+        XCTAssertEqual(heard(app), ["cancel-send"])
+    }
+
     func testLockScreenSkip() {
         guard let app = call(Fixture.details("speaking"), answers: ["skip": Fixture.details("listening")]) else { return }
         showLockScreen()
@@ -125,8 +138,8 @@ final class LiveActivityButtons: XCTestCase {
         springboard.buttons.matching(NSPredicate(format: "label == %@", label)).firstMatch
     }
 
-    /// The activity's state, by its accessible name, which starts with `prefix` (a state's name, before its timer): the words
-    /// themselves, or the icon that stands for them (`StateDisplay`).
+    /// The activity's state, by its accessible name, which starts with `prefix` (a state's name, before its timer): its word, or
+    /// the person's pill, which is named by it.
     func state(_ prefix: String) -> XCUIElement {
         springboard.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH %@", prefix)).firstMatch
     }

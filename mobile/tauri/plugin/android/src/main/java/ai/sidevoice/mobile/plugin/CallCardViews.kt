@@ -34,16 +34,7 @@ internal class CallCardViews(
     private val intents: Intents,
     /** A still's image by its file (decoded once by the caller); null where it cannot be read. */
     private val stills: (CallCard.Still) -> Bitmap?,
-    private val display: StateDisplay = STATE_DISPLAY,
 ) {
-    /** How the card says the state: in words, as its icon alone (TalkBack reads the words), or as its icon with the word beside it
-     *  where the icon alone is not clear (working, speaking). The ones not chosen go. */
-    enum class StateDisplay { WORDS, ICON, NAMED }
-
-    private val stateAsIcon = display != StateDisplay.WORDS
-    /** The state's icon has its word beside it. */
-    private val named = display == StateDisplay.NAMED && (card.phase == CallCard.Phase.WORKING || card.phase == CallCard.Phase.SPEAKING)
-
     /** Where the audio goes now ([output]), and its name ([name]: the headphones' own, or the word for the speaker or the earpiece). */
     data class Route(val output: Output, val name: String)
 
@@ -62,27 +53,23 @@ internal class CallCardViews(
 
     private val art = CallCardArt(context)
 
-    /** The expanded card: tile, three lines (the state's with its action: skip or cancel send), the audio switch; mute, the
+    /** The expanded card: tile, three lines (the state's with skip), the person's pill, the audio switch; mute, the
      *  stack and hang up. */
     fun expanded(): RemoteViews {
         val views = RemoteViews(context.packageName, R.layout.call_card)
         val tone = tone()
-        val word = named && stateFits()
         views.setImageViewBitmap(R.id.call_card_tile, art.tile(card.still?.let(stills), card.still?.k ?: 1.0, tone.light, grey = card.phase == CallCard.Phase.OFFLINE, muted = card.muted && card.phase != CallCard.Phase.OFFLINE))
         views.setTextViewText(R.id.call_card_title, title())
         views.setTextViewText(R.id.call_card_sub, card.sub)
         views.setViewVisibility(R.id.call_card_sub, if (card.sub.isEmpty()) View.GONE else View.VISIBLE)
-        val pill = stateAsIcon && card.phase.personsTurn
-        state(views, R.id.call_card_state, R.id.call_card_state_icon, tone, shown = !pill, word = word)
-        views.setInt(R.id.call_card_dot, "setColorFilter", tone.light)
-        views.setViewVisibility(R.id.call_card_dot, if (card.words.state.isNotEmpty() && !stateAsIcon) View.VISIBLE else View.GONE)
-        views.setViewVisibility(R.id.call_card_pill, if (pill) View.VISIBLE else View.GONE)
-        if (pill) pill(views, tone)
+        if (card.phase.named) state(views, R.id.call_card_state, R.id.call_card_state_icon, tone, word = stateFits())
+        else views.setViewVisibility(R.id.call_card_state_icon, View.GONE)
+        turn(views, tone)
         if (card.timed) {
             // The system's timer since the working phase began, on the device's clock: " · 1:42".
             val since = SystemClock.elapsedRealtime() - (System.currentTimeMillis() - card.workingSince!!)
             views.setChronometer(R.id.call_card_since, since, null, true)
-            views.setViewVisibility(R.id.call_card_since_dot, if (stateAsIcon && !word) View.GONE else View.VISIBLE)
+            views.setViewVisibility(R.id.call_card_since_dot, if (stateFits()) View.VISIBLE else View.GONE)
             views.setViewVisibility(R.id.call_card_since, View.VISIBLE)
         } else {
             views.setChronometer(R.id.call_card_since, SystemClock.elapsedRealtime(), null, false)
@@ -120,24 +107,13 @@ internal class CallCardViews(
             mute(views, R.id.call_card_mute_round, R.id.call_card_mute_round_icon)
         }
 
-        // The action the state offers, on the state line: Saltar while the agent speaks, Cancelar envío during the person's
-        // turn, none otherwise.
-        val action = card.action.takeUnless { pill }
-        views.setViewVisibility(R.id.call_card_action, if (action != null) View.VISIBLE else View.GONE)
-        when (action) {
-            CallCard.Action.SKIP -> {
-                views.setImageViewResource(R.id.call_card_action_icon, R.drawable.ic_card_skip)
-                views.setTextViewText(R.id.call_card_action_label, card.words.skip.ifEmpty { context.getString(R.string.call_notification_skip) })
-                views.setContentDescription(R.id.call_card_action, card.words.skipName.ifEmpty { card.words.skip })
-                intents.skip?.let { views.setOnClickPendingIntent(R.id.call_card_action, it) }
-            }
-            CallCard.Action.CANCEL_SEND -> {
-                views.setImageViewResource(R.id.call_card_action_icon, R.drawable.ic_card_cancel)
-                views.setTextViewText(R.id.call_card_action_label, card.words.cancelSend.ifEmpty { context.getString(R.string.call_notification_cancel_send) })
-                views.setContentDescription(R.id.call_card_action, null)
-                intents.cancelSend?.let { views.setOnClickPendingIntent(R.id.call_card_action, it) }
-            }
-            null -> {}
+        // On the state line, while the agent speaks: Saltar.
+        val skip = card.action == CallCard.Action.SKIP
+        views.setViewVisibility(R.id.call_card_action, if (skip) View.VISIBLE else View.GONE)
+        if (skip) {
+            views.setTextViewText(R.id.call_card_action_label, skipLabel())
+            views.setContentDescription(R.id.call_card_action, card.words.skipName.ifEmpty { card.words.skip })
+            intents.skip?.let { views.setOnClickPendingIntent(R.id.call_card_action, it) }
         }
 
         if (faces.isEmpty()) {
@@ -154,39 +130,46 @@ internal class CallCardViews(
         return views
     }
 
-    /** The collapsed card: the face, "{title} · {state}", mute and hang up. The state's icon has its word only when the title
+    /** The collapsed card: the face, the title and the state, mute and hang up. The state's icon has its word only when the title
      *  stays whole beside them. */
     fun collapsed(): RemoteViews {
         val views = RemoteViews(context.packageName, R.layout.call_card_collapsed)
         views.setImageViewBitmap(R.id.call_card_face, art.round(card.still?.let(stills)))
         // Only the title is cut (the layout's weight); the state always shows whole.
         views.setTextViewText(R.id.call_card_line, title())
-        state(views, R.id.call_card_line_state, R.id.call_card_line_state_icon, tone(), shown = true, word = named && lineFits())
-        views.setViewVisibility(R.id.call_card_line_dot, if (card.words.state.isNotEmpty() && !stateAsIcon) View.VISIBLE else View.GONE)
+        state(views, R.id.call_card_line_state, R.id.call_card_line_state_icon, tone(), word = card.phase.named && lineFits())
         mute(views, R.id.call_card_mute, R.id.call_card_mute_icon)
         hangUp(views)
         return views
     }
 
-    /** The state, in words in [words] or as the app's icon for it in [icon], which TalkBack reads the words for. While the page
-     *  says none (your words just sent) there are no words, and the icon is the app's sent tick, with nothing to read. [word]:
-     *  the icon with the words beside it, which TalkBack then reads once. */
-    private fun state(views: RemoteViews, words: Int, icon: Int, tone: Tint, shown: Boolean, word: Boolean) {
-        val stated = shown && (card.words.state.isNotEmpty() || (stateAsIcon && card.phase == CallCard.Phase.SAID))
+    /** The state's icon in [icon] and, with [word], its word beside it in [words]; without, TalkBack reads the word for the icon. */
+    private fun state(views: RemoteViews, words: Int, icon: Int, tone: Tint, word: Boolean) {
         views.setTextViewText(words, card.words.state)
-        views.setViewVisibility(words, if (stated && (!stateAsIcon || word)) View.VISIBLE else View.GONE)
-        views.setViewVisibility(icon, if (stated && stateAsIcon) View.VISIBLE else View.GONE)
+        views.setViewVisibility(words, if (word) View.VISIBLE else View.GONE)
         icon(views, icon, tone)
         if (word) views.setContentDescription(icon, null)
     }
 
-    /** The person's turn as the app's pill: its icon, and the × that takes it back, whose room stays while it cannot be. */
-    private fun pill(views: RemoteViews, tone: Tint) {
-        icon(views, R.id.call_card_pill_icon, tone)
+    /**
+     * The person's turn as the app's pill, in the middle of the notification: its lines and the × that takes it back (whose room
+     * stays while it cannot be), then the sent tick, in the middle of the same pill.
+     */
+    private fun turn(views: RemoteViews, tone: Tint) {
+        val shown = !card.phase.named
+        views.setViewVisibility(R.id.call_card_turn, if (shown) View.VISIBLE else View.GONE)
+        if (!shown) return
+        // The views begin after the system's icon column: as much room at their end puts the pill in the middle of the whole.
+        val metrics = context.resources.displayMetrics
+        views.setViewPadding(R.id.call_card_turn, 0, 0, TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, systemIndent().toFloat(), metrics).roundToInt(), 0)
+        val sent = card.phase == CallCard.Phase.SAID
+        views.setViewVisibility(R.id.call_card_pill_sent, if (sent) View.VISIBLE else View.GONE)
+        views.setViewVisibility(R.id.call_card_pill_lines, if (sent) View.GONE else View.VISIBLE)
+        if (!sent) icon(views, R.id.call_card_pill_lines, tone)
         val cancel = card.action == CallCard.Action.CANCEL_SEND
-        views.setViewVisibility(R.id.call_card_pill_cancel, if (cancel) View.VISIBLE else View.INVISIBLE)
-        views.setContentDescription(R.id.call_card_pill_cancel, card.words.cancelSend.ifEmpty { context.getString(R.string.call_notification_cancel_send) })
-        intents.cancelSend?.let { views.setOnClickPendingIntent(R.id.call_card_pill_cancel, it) }
+        for (id in listOf(R.id.call_card_pill_cancel, R.id.call_card_cancel)) views.setViewVisibility(id, if (cancel) View.VISIBLE else View.GONE)
+        views.setContentDescription(R.id.call_card_cancel, card.words.cancelSend.ifEmpty { context.getString(R.string.call_notification_cancel_send) })
+        intents.cancelSend?.let { views.setOnClickPendingIntent(R.id.call_card_cancel, it) }
     }
 
     private fun icon(views: RemoteViews, id: Int, tone: Tint) {
@@ -225,7 +208,7 @@ internal class CallCardViews(
                 dp(SINCE_GAPS) + paint(R.font.dm_sans_600, 14f).measureText(if (hour) "·0:00:00" else "·00:00")
             }
             card.action == CallCard.Action.SKIP -> dp(ACTION_CHROME) + paint(R.font.dm_sans_650, 13f)
-                .measureText(card.words.skip.ifEmpty { context.getString(R.string.call_notification_skip) })
+                .measureText(skipLabel())
             else -> 0f
         }
         val room = rowWidth() - TILE_ROOM - if (route != null) ROUTE_ROOM else 0f
@@ -250,14 +233,18 @@ internal class CallCardViews(
      */
     private fun rowWidth(): Float {
         val notification = minOf(context.resources.configuration.screenWidthDp - 2 * SHADE_MARGIN, NOTIFICATION_WIDTH)
-        val indent = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) SYSTEM_INDENT else 0
-        return (notification - 2 * NOTIFICATION_PADDING - indent).toFloat()
+        return (notification - 2 * NOTIFICATION_PADDING - systemIndent()).toFloat()
     }
+
+    /** What the system keeps for its icon column before the views (dp). */
+    private fun systemIndent(): Int = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) SYSTEM_INDENT else 0
 
     private fun hangUp(views: RemoteViews) {
         views.setContentDescription(R.id.call_card_hang_up, card.words.hangUp.ifEmpty { context.getString(R.string.call_notification_hang_up) })
         intents.hangUp?.let { views.setOnClickPendingIntent(R.id.call_card_hang_up, it) }
     }
+
+    private fun skipLabel(): String = card.words.skip.ifEmpty { context.getString(R.string.call_notification_skip) }
 
     private fun title(): String = card.title.trim().ifEmpty { context.getString(R.string.call_notification_title) }
 
@@ -265,7 +252,7 @@ internal class CallCardViews(
         if (card.muted) card.words.unmute.ifEmpty { context.getString(R.string.call_notification_unmute) }
         else card.words.mute.ifEmpty { context.getString(R.string.call_notification_mute) }
 
-    /** The phase's tone in this appearance: its icon's colour, and its light (the dot beside the words, the tile's glow). */
+    /** The phase's tone in this appearance: its icon's colour, and its light (the tile's glow). */
     private fun tone(): Tint = when (card.phase.tone) {
         CallCard.Tone.LISTEN -> Tint(color(R.color.call_card_listen_icon), color(R.color.call_card_listen))
         CallCard.Tone.SPEAK -> Tint(color(R.color.call_card_speak_icon), color(R.color.call_card_speak))
@@ -280,9 +267,6 @@ internal class CallCardViews(
     private fun color(id: Int): Int = context.getColor(id)
 
     internal companion object {
-        /** The one switch between the ways to say the state. */
-        val STATE_DISPLAY = StateDisplay.WORDS
-
         private const val PILL_CHROME = 13f + 17f + 6f + 16f
         /** The gap after the mute (8), hang up (56). */
         private const val ROW_FIXED = 8f + 56f

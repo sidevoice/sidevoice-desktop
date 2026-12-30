@@ -9,9 +9,9 @@
     <!-- The mute badge's 2 dp ring on the creature (GEOMETRY: the badge's ring), and the creature tile's ground. -->
     <color name="call_card_badge_ring">#FFF2F0F6</color>
     <color name="call_card_tile">#FFECE4F7</color>
-    <!-- Tones, the app's (sidevoice-web, its sv-state tokens): the state's icon, and its light (the dot beside the words, the tile's
-         glow). They differ in the person's turn, whose icon is the app's violet pill under the stage's green light, and where
-         the app's colour would not reach 3:1 on a light card with the icon alone: can't receive (the app's warning ink) and
+    <!-- Tones, the app's (sidevoice-web, its sv-state tokens): the state's icon, and its light (the tile's glow).
+         They differ in the person's turn, whose icon is the app's violet pill under the stage's green light, and where
+         the app's colour would not reach 3:1 on a light card: can't receive (the app's warning ink) and
          idle (the offline grey). -->
     <color name="call_card_listen_icon">#FF5B3DB5</color>
     <color name="call_card_listen">#FF2FB67C</color>

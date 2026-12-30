@@ -16,14 +16,13 @@ extension Color {
 }
 
 /// A state's two colours, the app's own (sidevoice-web, ui/styles/tokens.css): `icon`, what its icon is drawn in, and `light`, the
-/// light the app's stage puts round the creature for it (the tile's glow, the minimal's ring, the keyline, the dot beside the
-/// words). They differ only in the person's turn, whose icon is the app's pill (violet) under the stage's green light. The words
+/// light the app's stage puts round the creature for it (the tile's glow, the minimal's ring, the keyline). They differ only in the person's turn, whose icon is the app's pill (violet) under the stage's green light. The words
 /// are never tinted, as in the app.
 struct Tone {
     var icon: Color
     var light: Color
 
-    /// Light: the app's colour, but for the two that would not reach 3:1 on a light card where the icon stands alone: can't
+    /// Light: the app's colour, but for the two whose icon would not reach 3:1 on a light card: can't
     /// receive (#e0a82e, 1.9:1) takes the app's warning ink, idle (#b9b3c4, 1.9:1) the offline grey.
     static func of(_ phase: CallState.Phase, dark: Bool) -> Tone {
         switch phase {

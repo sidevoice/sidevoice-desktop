@@ -403,22 +403,30 @@ research/live-activity-design-2026-11-02 (HANDOVER.md); this is how their data g
   through the platform's own template in Robolectric; `cargo xtask mobile test android` copies them to
   `dist/android-call-card`, and the mobile workflow uploads them.
 
-
 ### The state's icons and colours on both cards
 
 The app's own (sidevoice-web), one mapping per platform: `Tone` and `AppIcon` (Tokens.swift, Pieces.swift, Icons.xcassets) on
 iOS, `Phase.icon` and res/values*/call_card_colors.xml on Android. The person's turn is the app's pill (`TurnPill`: five lines
 standing while they speak, lying as text while it is transcribed); the other states are `StateGlyph`'s drawings, and resting its
 plain dot; the buttons are the app's drawings too. A state's icon has the state's colour; the light round the creature (the tile's
-glow, the minimal island's ring, the dot beside the words) is the stage's, which differs in the person's turn: green, under a
+glow, the minimal island's ring) is the stage's, which differs in the person's turn: green, under a
 violet pill. Two colours are darkened on a light card, where the app's would not reach 3:1: can't receive and resting.
 
-The state is said in words, as its icon alone (the words stay its accessible name), or as its icon with the word beside it
-where the icon alone is not clear (working, speaking): `StateDisplay.current` on iOS, `CallCardViews.STATE_DISPLAY` on
-Android. The word shows only where it fits whole: on both cards, in the expanded island (beside the camera while speaking),
-and on Android's collapsed card when the title stays whole too; never in the compact or minimal island. As an icon, the
-person's turn is the pill with its ×, which is the same cancel action as the labelled button's. The render tests draw them all
-(`testBothStateDisplays`, `testNamedIconsFitInEveryLanguage`, `bothStateDisplays`, `namedIconsInEveryLanguage`).
+**How each state is said** (D-LA-STATE-ICONS; `Phase.named` on each platform). Resting, working, speaking, can't receive and
+offline: the icon and its word, where the word fits whole, otherwise the icon alone, named by the word. The person's turn and
+their words just sent: the icon alone, in the app's pill, in the middle of the card: the lines and the × that cancels while they
+speak and while it is transcribed, then the sent tick (the page has no word for it, so a screen reader reads nothing there). The
+pill is the same size and in the same place in the three, and the card keeps one height in every state. The × answers to 44 pt
+(48 dp on Android), more than the pill shows. The compact and minimal island: the icon alone, always. In the expanded island the
+pill is under the camera row, and speaking's word is beside the camera.
+
+On iOS the pill is one view in its three states, and an update turns one drawing into the next (`TurnLines`: the lines lie down,
+stand up again, or two of them become the tick) in under half a second; still under Reduce Motion and on Always-On. Android has no
+such transition: a `DecoratedCustomViewStyle` notification puts the app's view into the system's template and forbids its reuse
+(`FLAG_REAPPLY_DISALLOWED`), so every update is a new view, with nothing to animate from.
+
+The render tests check that no word is cut in the app's languages and that the pill is in the middle (`RenderTests`,
+`CallCardRenderTest`).
 
 ## The call's Live Activity (iOS)
 
@@ -460,8 +468,7 @@ its buttons need iOS 17 (before that it only shows the call).
   is in, never ahead of it; the controller wakes itself when the next is due. If a device ever has to cut a chunk it logs its length, never its words (category `text`).
   Your words outlast the page's 3 s: while the call is idle, working or can't receive, the app
   keeps them, by conversation, until their last chunk has had its time; listening, speaking, offline or another conversation
-  takes over at once. While your words show they are all the island shows, and the Lock Screen card has no state line (with
-  the state as an icon, the app's sent tick):
+  takes over at once. While your words show they are all the island shows, and the Lock Screen card shows only the sent tick:
   nothing of what the call does under them (D-LA-SAID-PRECEDENCE; the page sends no state line then, sidevoice-web#485).
   Each update moves the activity's
 
