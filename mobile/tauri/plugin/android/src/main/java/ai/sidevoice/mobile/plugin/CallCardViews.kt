@@ -165,7 +165,7 @@ internal class CallCardViews(
         val sent = card.phase == CallCard.Phase.SAID
         views.setViewVisibility(R.id.call_card_pill_sent, if (sent) View.VISIBLE else View.GONE)
         views.setViewVisibility(R.id.call_card_pill_lines, if (sent) View.GONE else View.VISIBLE)
-        if (!sent) icon(views, R.id.call_card_pill_lines, tone)
+        icon(views, if (sent) R.id.call_card_pill_sent else R.id.call_card_pill_lines, tone)
         val cancel = card.action == CallCard.Action.CANCEL_SEND
         for (id in listOf(R.id.call_card_pill_cancel, R.id.call_card_cancel)) views.setViewVisibility(id, if (cancel) View.VISIBLE else View.GONE)
         views.setContentDescription(R.id.call_card_cancel, card.words.cancelSend.ifEmpty { context.getString(R.string.call_notification_cancel_send) })

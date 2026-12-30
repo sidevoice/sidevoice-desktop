@@ -59,12 +59,12 @@ public struct LockCard: View {
                 }
             }
             .frame(height: 73.09, alignment: .top)
-            // The pill, in the middle of the card, from the state's row to 6 of the 12 pt under it. One view in its three states
+            // The pill, in the middle of the card, over the state's row, 4 pt above the buttons. One view in its three states
             // (they speak, it is transcribed, it is sent), so each turns into the next. Your words themselves are never on the
             // Lock Screen (D-LA-NO-TEXT-LOCKED), nor what the call does under them (D-LA-SAID-PRECEDENCE).
             .overlay(alignment: .bottom) {
                 if !state.phase.named {
-                    VoicePill(state: state, palette: palette).offset(y: VoicePill.height - 28)
+                    VoicePill(state: state, palette: palette).offset(y: 8)
                 }
             }
             HStack(spacing: 8) {
