@@ -28,5 +28,9 @@ pub fn check() -> Result<(), String> {
             failed.push(lock);
         }
     }
-    if failed.is_empty() { Ok(()) } else { Err(format!("cargo audit failed for {}", failed.join(", "))) }
+    if failed.is_empty() {
+        Ok(())
+    } else {
+        Err(format!("cargo audit failed for {}", failed.join(", ")))
+    }
 }
