@@ -1,2 +1,2 @@
 device type com.apple.CoreSimulator.SimDeviceType.iPhone-18-Pro, runtime com.apple.CoreSimulator.SimRuntime.iOS-27-3
-commit 23cf0f49 (the working shots: a55813cf); built with xcodebuild build-for-testing (generic iOS Simulator destination), UI test runner started with simctl launch; local uncommitted harness change: it also taps the Spanish Permitir button
+commit 83a6e79c; built with xcodebuild build-for-testing (generic iOS Simulator destination), UI test runner started with simctl launch; local uncommitted harness change: it also taps the Spanish Permitir button
