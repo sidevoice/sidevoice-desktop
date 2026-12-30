@@ -35,6 +35,13 @@ The iPhone images are full size. Landscape images were rewritten upright.
 7. Creature floor: simulator artefact. Depth comparison (sampler2DShadow) in the simulator's Safari reads left=0 right=0 in every variant; macOS WKWebView reads left=0 right=255 (expected). Raw depth reads 64/191 on both, glError 0.
 8. Page errors: 4 `the page reported a problem source="uncaught" detail=[string] at index.html:0:0` in the first mini session (keyboard, connect and rotation period); none in the Pro, iPhone or windowed sessions. The message is not readable: the app's logger sends strings only as their kind, and the release web view is not inspectable.
 
+## Later rounds
+
+- `insets-phones/`: why a phone keeps its upright safe area in landscape.
+- `final/`: the scene patch does not cure the window controls (2 bad of 67 small-window cold launches with it, 8 of 68
+  without), and the last check of the build that ships. It supersedes what item 5 says about iPhone landscape: with web
+  089c2983 nothing moves there.
+
 ## Files
 
 - `insets-after-rotate.png`: scratch UIKit app showing both kinds of inset, after rotate

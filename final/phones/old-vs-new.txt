@@ -1,0 +1,26 @@
+di-cold-left-main: elements 0 moved 0 | 2556x1179 identical
+di-cold-left-settings: elements 24 moved 0 | 2556x1179 identical
+di-cold-left-transcript: elements 10 moved 0 | 2556x1179 identical
+di-cold-right-main: elements 0 moved 0 | 2556x1179 identical
+di-cold-right-settings: elements 24 moved 0 | 2556x1179 identical
+di-cold-right-transcript: elements 10 moved 0 | 2556x1179 identical
+di-portrait-main: elements 0 moved 0 | 1179x2556 identical
+di-rotated-left-main: elements 10 moved 0 | 2556x1179 differ 3296 px (0.109%), box pt x 513-581 y 23-35
+di-rotated-left-settings: elements 24 moved 0 | 2556x1179 identical
+di-rotated-left-transcript: elements 10 moved 0 | 2556x1179 differ 39464 px (1.310%), box pt x 0-48 y 133-392
+di-rotated-right-main: elements 10 moved 0 | 2556x1179 differ 3296 px (0.109%), box pt x 513-581 y 23-35
+di-rotated-right-settings: elements 24 moved 0 | 2556x1179 differ 3296 px (0.109%), box pt x 513-581 y 23-35
+di-rotated-right-transcript: elements 10 moved 0 | 2556x1179 differ 3296 px (0.109%), box pt x 513-581 y 23-35
+max-cold-left-main: elements 0 moved 0 | 2868x1320 identical
+max-cold-left-settings: elements 24 moved 0 | 2868x1320 identical
+max-cold-left-transcript: elements 24 moved 0 | 2868x1320 differ 107 px (0.003%), box pt x 155-253 y 80-186
+max-cold-right-main: elements 0 moved 0 | 2868x1320 identical
+max-cold-right-settings: elements 24 moved 0 | 2868x1320 identical
+max-cold-right-transcript: elements 24 moved 0 | 2868x1320 differ 39642 px (1.047%), box pt x 155-955 y 0-282
+max-portrait-main: elements 0 moved 0 | 1320x2868 identical
+max-rotated-left-main: elements 15 moved 0 | 2868x1320 identical
+max-rotated-left-settings: elements 24 moved 0 | 2868x1320 identical
+max-rotated-left-transcript: elements 24 moved 0 | 2868x1320 differ 42210 px (1.115%), box pt x 0-255 y 78-439
+max-rotated-right-main: elements 15 moved 0 | 2868x1320 identical
+max-rotated-right-settings: elements 24 moved 0 | 2868x1320 identical
+max-rotated-right-transcript: elements 24 moved 0 | 2868x1320 differ 48876 px (1.291%), box pt x 146-955 y 0-282
