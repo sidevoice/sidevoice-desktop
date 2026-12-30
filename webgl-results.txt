@@ -1,0 +1,115 @@
+?mac
+uploaded D24 NEAREST compare texture(): left=0 right=255 glError=0
+uploaded D24 NEAREST compare textureLod(): left=0 right=255 glError=0
+uploaded D24 NEAREST raw depth (no compare): left=64 right=191 glError=0
+uploaded D24 LINEAR compare texture(): left=0 right=255 glError=0
+uploaded D24 LINEAR compare textureLod(): left=0 right=255 glError=0
+uploaded D32F NEAREST compare texture(): left=0 right=255 glError=0
+uploaded D32F NEAREST compare textureLod(): left=0 right=255 glError=0
+uploaded D32F NEAREST raw depth (no compare): left=64 right=191 glError=0
+uploaded D32F LINEAR compare texture(): left=0 right=255 glError=0
+uploaded D32F LINEAR compare textureLod(): left=0 right=255 glError=0
+rendered D24 NEAREST compare texture(): left=0 right=255 glError=0
+rendered D24 NEAREST compare textureLod(): left=0 right=255 glError=0
+rendered D24 NEAREST raw depth (no compare): left=64 right=191 glError=0
+rendered D24 LINEAR compare texture(): left=0 right=255 glError=0
+rendered D24 LINEAR compare textureLod(): left=0 right=255 glError=0
+rendered D32F NEAREST compare texture(): left=0 right=255 glError=0
+rendered D32F NEAREST compare textureLod(): left=0 right=255 glError=0
+rendered D32F NEAREST raw depth (no compare): left=64 right=191 glError=0
+rendered D32F LINEAR compare texture(): left=0 right=255 glError=0
+rendered D32F LINEAR compare textureLod(): left=0 right=255 glError=0
+renderer: Apple GPU
+ua: Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko)
+?sim
+uploaded D24 NEAREST compare texture(): left=0 right=0 glError=0
+uploaded D24 NEAREST compare textureLod(): left=0 right=0 glError=0
+uploaded D24 NEAREST raw depth (no compare): left=64 right=191 glError=0
+uploaded D24 LINEAR compare texture(): left=0 right=0 glError=0
+uploaded D24 LINEAR compare textureLod(): left=0 right=0 glError=0
+uploaded D32F NEAREST compare texture(): left=0 right=0 glError=0
+uploaded D32F NEAREST compare textureLod(): left=0 right=0 glError=0
+uploaded D32F NEAREST raw depth (no compare): left=64 right=191 glError=0
+uploaded D32F LINEAR compare texture(): left=0 right=0 glError=0
+uploaded D32F LINEAR compare textureLod(): left=0 right=0 glError=0
+rendered D24 NEAREST compare texture(): left=0 right=0 glError=0
+rendered D24 NEAREST compare textureLod(): left=0 right=0 glError=0
+rendered D24 NEAREST raw depth (no compare): left=64 right=191 glError=0
+rendered D24 LINEAR compare texture(): left=0 right=0 glError=0
+rendered D24 LINEAR compare textureLod(): left=0 right=0 glError=0
+rendered D32F NEAREST compare texture(): left=0 right=0 glError=0
+rendered D32F NEAREST compare textureLod(): left=0 right=0 glError=0
+rendered D32F NEAREST raw depth (no compare): left=64 right=191 glError=0
+rendered D32F LINEAR compare texture(): left=0 right=0 glError=0
+rendered D32F LINEAR compare textureLod(): left=0 right=0 glError=0
+renderer: Apple GPU
+ua: Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/27.3 Safari/605.1.15
+?sim
+uploaded D24 NEAREST compare texture(): left=0 right=0 glError=0
+uploaded D24 NEAREST compare textureLod(): left=0 right=0 glError=0
+uploaded D24 NEAREST raw depth (no compare): left=64 right=191 glError=0
+uploaded D24 LINEAR compare texture(): left=0 right=0 glError=0
+uploaded D24 LINEAR compare textureLod(): left=0 right=0 glError=0
+uploaded D32F NEAREST compare texture(): left=0 right=0 glError=0
+uploaded D32F NEAREST compare textureLod(): left=0 right=0 glError=0
+uploaded D32F NEAREST raw depth (no compare): left=64 right=191 glError=0
+uploaded D32F LINEAR compare texture(): left=0 right=0 glError=0
+uploaded D32F LINEAR compare textureLod(): left=0 right=0 glError=0
+rendered D24 NEAREST compare texture(): left=0 right=0 glError=0
+rendered D24 NEAREST compare textureLod(): left=0 right=0 glError=0
+rendered D24 NEAREST raw depth (no compare): left=64 right=191 glError=0
+rendered D24 LINEAR compare texture(): left=0 right=0 glError=0
+rendered D24 LINEAR compare textureLod(): left=0 right=0 glError=0
+rendered D32F NEAREST compare texture(): left=0 right=0 glError=0
+rendered D32F NEAREST compare textureLod(): left=0 right=0 glError=0
+rendered D32F NEAREST raw depth (no compare): left=64 right=191 glError=0
+rendered D32F LINEAR compare texture(): left=0 right=0 glError=0
+rendered D32F LINEAR compare textureLod(): left=0 right=0 glError=0
+renderer: Apple GPU
+ua: Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/27.3 Safari/605.1.15
+?mac2
+uploaded D24 NEAREST compare texture(): left=0 right=255 glError=0
+uploaded D24 NEAREST compare textureLod(): left=0 right=255 glError=0
+uploaded D24 NEAREST raw depth (no compare): left=64 right=191 glError=0
+uploaded D24 LINEAR compare texture(): left=0 right=255 glError=0
+uploaded D24 LINEAR compare textureLod(): left=0 right=255 glError=0
+uploaded D32F NEAREST compare texture(): left=0 right=255 glError=0
+uploaded D32F NEAREST compare textureLod(): left=0 right=255 glError=0
+uploaded D32F NEAREST raw depth (no compare): left=64 right=191 glError=0
+uploaded D32F LINEAR compare texture(): left=0 right=255 glError=0
+uploaded D32F LINEAR compare textureLod(): left=0 right=255 glError=0
+rendered D24 NEAREST compare texture(): left=0 right=255 glError=0
+rendered D24 NEAREST compare textureLod(): left=0 right=255 glError=0
+rendered D24 NEAREST raw depth (no compare): left=64 right=191 glError=0
+rendered D24 LINEAR compare texture(): left=0 right=255 glError=0
+rendered D24 LINEAR compare textureLod(): left=0 right=255 glError=0
+rendered D32F NEAREST compare texture(): left=0 right=255 glError=0
+rendered D32F NEAREST compare textureLod(): left=0 right=255 glError=0
+rendered D32F NEAREST raw depth (no compare): left=64 right=191 glError=0
+rendered D32F LINEAR compare texture(): left=0 right=255 glError=0
+rendered D32F LINEAR compare textureLod(): left=0 right=255 glError=0
+renderer: Apple GPU
+ua: Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko)
+?sim2
+uploaded D24 NEAREST compare texture(): left=0 right=0 glError=0
+uploaded D24 NEAREST compare textureLod(): left=0 right=0 glError=0
+uploaded D24 NEAREST raw depth (no compare): left=64 right=191 glError=0
+uploaded D24 LINEAR compare texture(): left=0 right=0 glError=0
+uploaded D24 LINEAR compare textureLod(): left=0 right=0 glError=0
+uploaded D32F NEAREST compare texture(): left=0 right=0 glError=0
+uploaded D32F NEAREST compare textureLod(): left=0 right=0 glError=0
+uploaded D32F NEAREST raw depth (no compare): left=64 right=191 glError=0
+uploaded D32F LINEAR compare texture(): left=0 right=0 glError=0
+uploaded D32F LINEAR compare textureLod(): left=0 right=0 glError=0
+rendered D24 NEAREST compare texture(): left=0 right=0 glError=0
+rendered D24 NEAREST compare textureLod(): left=0 right=0 glError=0
+rendered D24 NEAREST raw depth (no compare): left=64 right=191 glError=0
+rendered D24 LINEAR compare texture(): left=0 right=0 glError=0
+rendered D24 LINEAR compare textureLod(): left=0 right=0 glError=0
+rendered D32F NEAREST compare texture(): left=0 right=0 glError=0
+rendered D32F NEAREST compare textureLod(): left=0 right=0 glError=0
+rendered D32F NEAREST raw depth (no compare): left=64 right=191 glError=0
+rendered D32F LINEAR compare texture(): left=0 right=0 glError=0
+rendered D32F LINEAR compare textureLod(): left=0 right=0 glError=0
+renderer: Apple GPU
+ua: Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/27.3 Safari/605.1.15
