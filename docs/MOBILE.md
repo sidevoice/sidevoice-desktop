@@ -413,9 +413,12 @@ plain dot; the buttons are the app's drawings too. A state's icon has the state'
 glow, the minimal island's ring, the dot beside the words) is the stage's, which differs in the person's turn: green, under a
 violet pill. Two colours are darkened on a light card, where the app's would not reach 3:1: can't receive and resting.
 
-The state is said in words, or as its icon alone (the words stay its accessible name): `StateDisplay.current` on iOS,
-`CallCardViews.STATE_AS_ICON` on Android. As an icon, the person's turn is the pill with its ×, which is the same cancel action
-as the labelled button's. The render tests draw both (`testBothStateDisplays`, `bothStateDisplays`).
+The state is said in words, as its icon alone (the words stay its accessible name), or as its icon with the word beside it
+where the icon alone is not clear (working, speaking): `StateDisplay.current` on iOS, `CallCardViews.STATE_DISPLAY` on
+Android. The word shows only where it fits whole: on both cards, in the expanded island (beside the camera while speaking),
+and on Android's collapsed card when the title stays whole too; never in the compact or minimal island. As an icon, the
+person's turn is the pill with its ×, which is the same cancel action as the labelled button's. The render tests draw them all
+(`testBothStateDisplays`, `testNamedIconsFitInEveryLanguage`, `bothStateDisplays`, `namedIconsInEveryLanguage`).
 
 ## The call's Live Activity (iOS)
 

@@ -53,7 +53,7 @@ public struct LockCard: View {
                     HStack(spacing: 8) {
                         if StateDisplay.current == .words, state.phase == .said {
                             EmptyView()
-                        } else if StateDisplay.current == .icon, state.personsTurn {
+                        } else if StateDisplay.current != .words, state.personsTurn {
                             VoicePill(state: state, palette: palette, height: 28)
                         } else {
                             StateLine(state: state, palette: palette, size: 15, lineHeight: 22.05)
@@ -386,7 +386,8 @@ public struct ExpandedLeading: View {
 }
 
 /// Expanded, trailing: while the reply or your words fill the room below, the state's icon, 22 pt from the island's edge, centred
-/// on the creature's row. Not in the person's turn: its icon is in the pill below.
+/// on the creature's row. Not in the person's turn: its icon is in the pill below. With its word before it when the state has
+/// one (`StateDisplay.names`) and it fits whole between the camera and the island's end.
 @available(iOS 16.1, *)
 public struct ExpandedTrailing: View {
     public var state: CallState
@@ -396,14 +397,32 @@ public struct ExpandedTrailing: View {
     }
 
     public static let inset: CGFloat = 22
+    /// The room from the camera (125 pt, 8 clear of it) to `inset`, on the narrowest island (371 pt).
+    static let room: CGFloat = 93
 
     public var body: some View {
         if state.voiceLayout, !state.personsTurn {
-            StateGlyph(phase: state.phase, size: 22)
-                .frame(height: ExpandedLeading.face)
-                .padding(.trailing, Self.inset)
+            Group {
+                if StateDisplay.names(state.phase) {
+                    ViewThatFits(in: .horizontal) {
+                        HStack(spacing: 5) {
+                            Text(state.words.state).font(DMSans.font(13, 650)).foregroundStyle(Palette.island.text)
+                                .lineLimit(1).fixedSize()
+                            icon.accessibilityHidden(true)
+                        }
+                        icon.accessibilityElement(children: .ignore).accessibilityLabel(state.words.state)
+                    }
+                    .frame(width: Self.room, alignment: .trailing)
+                } else {
+                    icon
+                }
+            }
+            .frame(height: ExpandedLeading.face)
+            .padding(.trailing, Self.inset)
         }
     }
+
+    private var icon: some View { StateGlyph(phase: state.phase, size: 22) }
 }
 
 /// Compact, leading: the face, a 26-pt circle with the whole creature.

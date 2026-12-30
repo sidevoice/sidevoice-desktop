@@ -240,15 +240,21 @@ enum CallLinks {
     static let conversations = URL(string: "sidevoice://conversations")!
 }
 
-/// How the card and the expanded island say the state: in words, or as its icon alone (the words stay its accessible name).
-/// The one switch between the two; the one not chosen goes, and this with it.
+/// How the card and the expanded island say the state: in words, as its icon alone (the words stay its accessible name), or as
+/// its icon with the word beside it where the icon alone is not clear (working, speaking). The one switch between them; the
+/// ones not chosen go, and this with them.
 public enum StateDisplay {
-    case words, icon
+    case words, icon, named
     public static var current = StateDisplay.words
+
+    /// Whether `phase`'s icon has its word beside it.
+    static func names(_ phase: CallState.Phase) -> Bool {
+        current == .named && (phase == .working || phase == .speaking)
+    }
 }
 
-/// The state's line. In words: its dot and its words, in the text's ink. As an icon: the icon alone, named by the words. While
-/// working, both end in a system timer since the working phase began (no other state shows a time).
+/// The state's line. In words: its dot and its words, in the text's ink. As an icon: the icon alone, named by the words, or with
+/// them beside it (`StateDisplay.names`). While working, all end in a system timer since the working phase began (no other state shows a time).
 @available(iOS 16.1, *)
 struct StateLine: View {
     var state: CallState
@@ -257,16 +263,19 @@ struct StateLine: View {
     var lineHeight: CGFloat
 
     var body: some View {
-        switch StateDisplay.current {
-        case .words:
+        if StateDisplay.current == .words || StateDisplay.names(state.phase) {
             HStack(spacing: 6) {
-                Circle().fill(Tone.of(state.phase, dark: palette.dark).light).frame(width: 8, height: 8)
+                if StateDisplay.current == .words {
+                    Circle().fill(Tone.of(state.phase, dark: palette.dark).light).frame(width: 8, height: 8)
+                } else {
+                    StateGlyph(phase: state.phase, dark: palette.dark, size: lineHeight).accessibilityHidden(true)
+                }
                 label
                     .font(DMSans.font(size, 650))
                     .foregroundStyle(palette.text)
                     .line(lineHeight)
             }
-        case .icon:
+        } else {
             HStack(spacing: 7) {
                 StateGlyph(phase: state.phase, dark: palette.dark, size: lineHeight)
                     .accessibilityElement(children: .ignore)
