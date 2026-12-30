@@ -1,0 +1,2 @@
+device type com.apple.CoreSimulator.SimDeviceType.iPhone-18-Pro, runtime com.apple.CoreSimulator.SimRuntime.iOS-27-3
+built with xcodebuild build-for-testing (generic iOS Simulator destination), UI test runner started with simctl launch
