@@ -363,7 +363,7 @@ app's composition is always there; what is a fact of one OS or one build is obse
 | `debug` | a nightly or a dev build | The developer options (below). |
 | `textScale` | the Android app | `{ get(), subscribe(listener) }`: the phone's text size as a multiple of its default (the page applies it to its type only; it clamps it to 0.8–2). Offered only where the webview does not follow the system's font scale itself: Android's does not (its `textZoom` stays 100, set by `MobilePlugin.load`), so the app answers through `window.SidevoiceTextScale` and says it may have changed with the window's `sidevoice-text-scale` event. iOS offers none: its webview follows Dynamic Type and the page measures it. |
 | `codeScanner` | the mobile app | `{ permission(), request(), scan(), cancel(), openSettings() }`: the camera that scans the pairing QR code. `scan()` never rejects: `{status: "scanned", text}` (the code as printed), `{status: "cancelled"}`, `{status: "denied"}`, `{status: "unavailable"}`; the page draws the viewfinder over the camera (docs/MOBILE.md → "Scanning the pairing code"). |
-| `cue` | the iOS app | `{ start(name, options?), stop(name), options }`: the app plays the page's cue itself, the sound the person chose (below, "The cues"). `null` until the app says it has a player. |
+| `cue` | the iOS app | `{ rule({when, sound, gainDb, intervalScale}) }`: the app plays the thinking sound itself, by the person's settings (below, "The cues"). `null` until the app says it has a player. |
 | `audioRoute` | the iOS app | `{ open(), current(), subscribe(listener) }`: opens the system's own output picker (iOS's route sheet: speaker, car, AirPods, AirPlay) over the app, from a button of the page's own, which is labelled with the name of the output now (below, "The audio route"). `null` until the app says it has one, and on a phone with none (Android today). |
 | `callSurface` | the mobile app | `{ active(), still({id, png, px}), forget(ids) }`: the app draws the call's own surfaces from the room's `callSurface`, relayed in its call report with the stills by id; the page hands each still's PNG over once, before the report that names it, and forgets the ones it shows no more (docs/MOBILE.md → "The call surface"). |
 
@@ -416,29 +416,27 @@ interface AudioRoute {
 
 ## The cues
 
-`host.cue` is the app's own player for a sound the page decides on, offered where a webview's Web Audio is not sure to come
-out: the mobile app on iOS, whose native call holds the audio session (play-and-record, in the mode that follows the route; `call_audio` in
-`mobile/tauri/src/call.rs`). The page decides when (the thinking sound: in a call, while the agent works, as Settings →
-Call says: never, only with the screen off, always) and which sound and how loud; the app only plays. `sidevoice-web#439`.
+`host.cue` is the thinking sound (in a call, while the agent works) played by the app, where the page cannot be relied on for
+it: the mobile app on iOS. Its native call holds the audio session (play-and-record, in the mode that follows the route;
+`call_audio` in `mobile/tauri/src/call.rs`), which a webview's Web Audio is not sure to come out through (sidevoice-web#439),
+and the system freezes the page soon after the screen is off (docs/MOBILE.md → "The call surface"; desktop#430), so a page that
+decided when to play would miss it (desktop#553). **The page hands over the person's settings and decides nothing else.**
 
 ```ts
-type CueName = "thinking";   // the sound that says the agent is working
-interface CueOptions {
-  sound?: string;    // an id of the bundled web's thinking sounds (below); none: their default
-  gainDb?: number;   // the person's offset from the sound's own level, in dB (whole, -20..+10); none: 0
-  intervalScale?: number; // the person's frequency: what multiplies the silence after each play (0.5..3); none: 1
-  whileLocked?: boolean; // true: it plays only while the screen is locked, from each lock to the unlock (below); none: at once
-}
 interface CueBridge {
-  start(cue: CueName, options?: CueOptions): void;   // idempotent, never throws
-  stop(cue: CueName): void;                          // idempotent, never throws
-  readonly options: readonly string[];               // what start honours: ["sound", "gainDb", "intervalScale", "whileLocked"]
+  // Settings → Call, the whole of it, each time it changes and once as the member is offered; it holds until the next. Never throws.
+  rule(rule: {
+    when: "never" | "screen-off" | "always";
+    sound: string;         // an id of the bundled web's thinking sounds (below)
+    gainDb: number;        // the person's offset from the sound's own level, in dB (whole, -20..+10)
+    intervalScale: number; // the person's frequency: what multiplies the silence after each play (0.5..3)
+  }): void;
 }
 ```
 
 - Offered only where the phone has a player and the web it bundles has the sounds. The bridge asks the app once when the
   page loads (`cue`, `{action: "available"}`) and offers the member when it answers `true`; until then, and on a phone with
-  none (Android today), `host.cue` is `null` and the page plays the cue in its own Web Audio.
+  none (Android today), `host.cue` is `null` and the page plays the sound, and decides when, itself.
 - **The sounds are the web's.** The bundled web keeps them in `voice/sounds/thinking/` of the app's assets (the web's
   `apps/web/public/sounds/thinking/`): `sounds.json`, `{ "default": id, "sounds": [{ "id", "interval": [min, max],
   "files": { "webm", "m4a" } }] }` in Settings' order, and each sound's files beside it. The app reads the manifest and the
@@ -453,28 +451,29 @@ interface CueBridge {
   at least 20 s of plays and silences, looped by an `AVAudioPlayer` in the active session: it changes nothing of the
   session. The sound is read and decoded on a thread of its own, neither the main thread nor the call's; a sound of no samples or
   longer than 15 s, or a silence past 36 s in its manifest, is refused, which bounds what the loop holds (about 7 MB with the
-  longest gaps). Another frequency while the cue plays is another start, and plays the new loop.
-- **Older pages and older apps.** A start with no options (a page before the sounds: `start("thinking")`) plays the default
-  sound at its own level. An app before the sounds has no `options`: its start would play a breath of its own whatever the
-  page asks, so a page that wants the chosen sound plays it in its own Web Audio there. A start while the cue plays changes
-  nothing with the same options, and plays the new ones instead with others.
-- **Only while the screen is locked** (`whileLocked: true`, the page's "only with the screen off"): the page cannot apply
-  that one itself on a phone. With the screen locked its webview may not run (on a locked iPhone the page's reports have not
-  come for minutes, desktop#430; docs/MOBILE.md → "The call surface"), neither to ask `host.screen` nor to start the cue, and
-  iOS says it is locked only some seconds after the lock (below, "The screen"), when the page may well be suspended. So the page
-  starts the cue while the agent works, whatever the screen, with `whileLocked`, and the app plays it from each lock to the
-  unlock, until the page's stop (`mobile/tauri/plugin/src/cue.rs`, `When`): the app in front or behind with the screen on
-  hears nothing. The lock's changes are the system's notifications (iOS: the protected data going and coming back, read again
-  as the app becomes active), on the main thread; nothing is polled. A page that sends no `whileLocked` (one before it) gets
-  the cue at once, and with that setting starts it when `host.screen` says locked.
-- The app's command `cue` (`action`: `available`, `start` or `stop`, with `name` for the last two, and `sound`, `gainDb`,
-  `intervalScale` and `whileLocked` for a start) is granted to the app's window alone. The player runs on the main thread; the sound is read and
-  decoded off it.
-- An unknown name, a `gainDb` that is not a number, are refused (`bad_request`). A start only plays while a call's audio is
-  open; one still being read when a later start, a stop or the call's end is asked for plays nothing (stale), and every end
-  of a call stops the cue. A sound the web does
-  not have, a start the system refuses, are logged and play nothing: a cue is never worth a call's failing.
-- The page stops the cue when the agent stops working, the setting changes or the call ends; the app does not time it out.
+  longest gaps). Another rule while the sound is heard goes on with the new loop.
+- **When it is heard** is the app's to decide, with the page running or frozen (`Thinking` in `shared/core/src/thinking.rs`,
+  `Room::settle_cue` in `mobile/tauri/src/call.rs`): in a held call whose audio is open, once the agent has worked for 3 s, as the
+  room says it over the call link the app keeps (the `voice-conversation` of the conversation the call is on; "The call link"),
+  while nobody is heard (the person's turn, the agent aloud), the system has not taken the audio, the link is open, and, with
+  `screen-off`, the screen is off. An agent whose harness never says whether it works (one the
+  connector reaches only through the HTTP endpoint it names) has no thinking sound here.
+- **The screen off** is the phone's lock as iOS tells it: the protected data going and coming back, and read again as the app
+  becomes active. So it comes some seconds after the lock, and only with a passcode (below, "The screen"). One line of the app's
+  setup says that this is the signal (`watch_screen_off`, `mobile/tauri/src/lib.rs`).
+- **The player is loaded ahead**: from the moment the rule and an open call allow it, the loop plays silent, and being heard is its
+  volume. The call begins with the app in front, so the player never has to begin in the background, where the system may
+  refuse one. After an interruption and after a reset of the media services, which stop it, it is made anew; one found stopped
+  when it is to be heard, within some seconds while it is, or as the phone is unlocked or the app comes to the front, too. It is
+  stopped before the audio session is given back.
+- The app's command `cue` (`action`: `available`, or `rule` with `when`, `sound`, `gainDb` and `intervalScale`) is granted to the
+  app's window alone. The player runs on the main thread. An unknown `when`, a `gainDb` that is not a number, are refused
+  (`bad_request`). A sound the web does not have, a player the system refuses, are logged and play nothing: the sound is never
+  worth a call's failing.
+- **In the app's log** (target `cue`): the rule, each word of the room's on the agent's work, each reading of the screen, the sound
+  beginning and ending, and what the player answered to each (`load`, `sound`, `silence`, `reload`, `keep`, `unload`).
+- **Android** offers none yet. It needs a player and the screen's changes from the system (`ACTION_SCREEN_OFF`,
+  `ACTION_USER_PRESENT`); what decides is common code.
 
 ## The screen
 
@@ -500,7 +499,7 @@ is not the screen off on a computer, where the call goes on in the floating card
 The page asks every 2 s, and only while the answer decides something: in a call, while the agent works, with that setting.
 A desktop app before this member makes the page count the screen as never off; a mobile app before it offers none, and the page
 there reads its own visibility (the screen off, but also the app in the background with the screen on), as a browser's. Where the
-app plays the cue itself (iOS's `host.cue` with `whileLocked`), the page leaves the lock to it rather than asking (above, "The cues").
+app plays the sound itself (iOS's `host.cue`), the page asks nothing (above, "The cues").
 
 ## The local host
 

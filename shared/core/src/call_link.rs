@@ -72,6 +72,20 @@ const REASON_BYTES: usize = 123;
 /// link got, so a page that missed some asks for them before it reads the end).
 pub type LinkEvents = Arc<dyn Fn(Value) + Send + Sync>;
 
+/// What the room says over a link that the app itself acts on, whether the page runs or not.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum RoomWord {
+    /// The call session the link is for (`voice-session`): the same one after a resume, another for a new call.
+    Session(String),
+    /// Whether the agent of conversation `thread` works, as its harness says it (`voice-conversation`).
+    Working { thread: String, working: bool },
+    /// The link ended.
+    Closed,
+}
+
+/// Where those words go, with the number of the link they came over: each link opened has a later one.
+pub type RoomWords = Arc<dyn Fn(u64, RoomWord) + Send + Sync>;
+
 /// What the page asks a link to open: the socket's address and its subprotocols, as a page would open a websocket.
 #[derive(Debug, Clone)]
 pub struct LinkRequest {
@@ -183,14 +197,15 @@ struct Link {
 /// The app's call links: one per call socket a page opened, by the page's own key.
 pub struct CallLinks {
     runtime: Handle,
+    words: RoomWords,
     links: Mutex<HashMap<String, Link>>,
     opened: Mutex<u64>,
 }
 
 impl CallLinks {
-    /// The links of an app, run on `runtime`.
-    pub fn new(runtime: Handle) -> Self {
-        CallLinks { runtime, links: Mutex::default(), opened: Mutex::new(0) }
+    /// The links of an app, run on `runtime`; what the room says that the app acts on goes to `words`.
+    pub fn new(runtime: Handle, words: RoomWords) -> Self {
+        CallLinks { runtime, words, links: Mutex::default(), opened: Mutex::new(0) }
     }
 
     /// Opens a link for page `owner` under `key`, its events to `events`. It answers at once: whether the socket opens
@@ -215,7 +230,11 @@ impl CallLinks {
         let (asks, asked) = mpsc::unbounded_channel();
         links.insert(key, Link { owner, kept: Arc::clone(&kept), asks, opened });
         Self::forget_oldest_closed(&mut links, owner);
-        self.runtime.spawn(run(request, kept, asked, events));
+        let words = Arc::clone(&self.words);
+        self.runtime.spawn(async move {
+            run(request, kept, asked, events, &|word| words(opened, word)).await;
+            words(opened, RoomWord::Closed);
+        });
         Ok(())
     }
 
@@ -363,6 +382,7 @@ async fn run(
     kept: Arc<Mutex<Kept>>,
     mut asked: mpsc::UnboundedReceiver<Ask>,
     events: LinkEvents,
+    say: &(dyn Fn(RoomWord) + Send + Sync),
 ) {
     let connecting = tokio::time::timeout(CONNECT_PATIENCE, connect(request));
     // A close asked while the socket opens ends it before it is open: nothing is said to the room.
@@ -376,7 +396,7 @@ async fn run(
             events(json!({"type": "error"}));
             Ended { code: ABNORMAL, reason: String::new(), clean: false }
         }
-        Ok(socket) => serve(socket, &kept, &mut asked, &events).await,
+        Ok(socket) => serve(socket, &kept, &mut asked, &events, say).await,
     };
     tracing::info!(code = ended.code, clean = ended.clean, "call link closed");
     let last = {
@@ -415,6 +435,7 @@ async fn serve(
     kept: &Mutex<Kept>,
     asked: &mut mpsc::UnboundedReceiver<Ask>,
     events: &LinkEvents,
+    say: &(dyn Fn(RoomWord) + Send + Sync),
 ) -> Ended {
     use futures_util::{SinkExt, StreamExt};
     {
@@ -468,6 +489,9 @@ async fn serve(
                             return Ended { code: ABNORMAL, reason: String::new(), clean: false };
                         }
                         continue;
+                    }
+                    if let Some(word) = word(&text) {
+                        say(word);
                     }
                     let index = kept.lock().unwrap().keep(text.clone());
                     events(json!({"type": "message", "index": index, "data": text}));
@@ -523,6 +547,23 @@ fn keepalive(text: &str, session: &mut Option<String>) -> Option<String> {
         Some("voice-ping") => {
             let for_session = named.map(str::to_owned).or_else(|| session.clone());
             Some(json!({"type": "voice-pong", "data": {"session_id": for_session}}).to_string())
+        }
+        _ => None,
+    }
+}
+
+/// What `text`, a frame of the room's, says that the app acts on. As [`keepalive`], it reads only a frame that names one of them.
+fn word(text: &str) -> Option<RoomWord> {
+    if !text.contains("voice-session") && !text.contains("voice-conversation") {
+        return None;
+    }
+    let frame: Value = serde_json::from_str(text).ok()?;
+    let data = frame.get("data")?;
+    let named = |key: &str| data.get(key).and_then(Value::as_str).map(str::to_owned);
+    match frame.get("type").and_then(Value::as_str)? {
+        "voice-session" => named("session_id").map(RoomWord::Session),
+        "voice-conversation" => {
+            Some(RoomWord::Working { thread: named("thread_id")?, working: data.get("working")?.as_bool()? })
         }
         _ => None,
     }
@@ -635,7 +676,7 @@ mod tests {
     #[tokio::test(flavor = "multi_thread")]
     async fn a_link_opens_with_the_subprotocols_sends_in_order_and_hands_on_the_rooms_frames() {
         let (url, offers, received, room_says) = room().await;
-        let links = CallLinks::new(Handle::current());
+        let links = CallLinks::new(Handle::current(), Arc::new(|_, _| {}));
         let (events, told) = recorder();
         let key = key();
         links.open(1, key.clone(), request(&url), events).unwrap();
@@ -659,10 +700,41 @@ mod tests {
         assert_eq!(told[2]["index"], 2);
     }
 
+    /// The app hears it from the socket itself: no page reads a frame here.
+    #[tokio::test(flavor = "multi_thread")]
+    async fn the_app_hears_whether_the_agent_works_without_the_page() {
+        let (url, _, _, room_says) = room().await;
+        let heard = Arc::new(Mutex::new(Vec::new()));
+        let words = Arc::clone(&heard);
+        let links =
+            CallLinks::new(Handle::current(), Arc::new(move |link, word| words.lock().unwrap().push((link, word))));
+        let (events, told) = recorder();
+        let key = key();
+        links.open(1, key.clone(), request(&url), events).unwrap();
+        until(|| types(&told) == ["open"]).await;
+        for frame in [
+            r#"{"type":"voice-session","data":{"session_id":"s1"}}"#,
+            r#"{"type":"voice-conversation","data":{"thread_id":"t1","working":true}}"#,
+            r#"{"type":"voice-conversation","data":{"thread_id":"t1"}}"#,
+            r#"{"type":"voice-reply","data":{"text":"a voice-conversation"}}"#,
+            r#"{"type":"voice-conversation","data":{"thread_id":"t1","working":false}}"#,
+        ] {
+            room_says.send(Message::Text(frame.into())).unwrap();
+        }
+        let working = |working| RoomWord::Working { thread: "t1".into(), working };
+        until(|| heard.lock().unwrap().len() == 3).await;
+        assert_eq!(
+            *heard.lock().unwrap(),
+            [(1, RoomWord::Session("s1".into())), (1, working(true)), (1, working(false))]
+        );
+        links.forget(1, &key).unwrap();
+        until(|| heard.lock().unwrap().last() == Some(&(1, RoomWord::Closed))).await;
+    }
+
     #[tokio::test(flavor = "multi_thread")]
     async fn the_keepalive_is_answered_by_the_link_and_never_reaches_the_page() {
         let (url, _, received, room_says) = room().await;
-        let links = CallLinks::new(Handle::current());
+        let links = CallLinks::new(Handle::current(), Arc::new(|_, _| {}));
         let (events, told) = recorder();
         let key = key();
         links.open(1, key.clone(), request(&url), events).unwrap();
@@ -679,7 +751,7 @@ mod tests {
     #[tokio::test(flavor = "multi_thread")]
     async fn a_page_that_comes_back_reads_what_came_after_its_last_index_and_how_the_link_ended() {
         let (url, _, _, room_says) = room().await;
-        let links = CallLinks::new(Handle::current());
+        let links = CallLinks::new(Handle::current(), Arc::new(|_, _| {}));
         let (events, told) = recorder();
         let key = key();
         links.open(1, key.clone(), request(&url), events).unwrap();
@@ -705,7 +777,7 @@ mod tests {
     #[tokio::test(flavor = "multi_thread")]
     async fn the_page_hangs_up_with_its_code_and_a_replaced_pages_links_go_away_without_hanging_up() {
         let (url, _, received, _room_says) = room().await;
-        let links = CallLinks::new(Handle::current());
+        let links = CallLinks::new(Handle::current(), Arc::new(|_, _| {}));
         let (events, told) = recorder();
         let key = key();
         links.open(1, key.clone(), request(&url), events).unwrap();
@@ -739,7 +811,7 @@ mod tests {
         let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
         let url = format!("ws://{}/", listener.local_addr().unwrap());
         drop(listener);
-        let links = CallLinks::new(Handle::current());
+        let links = CallLinks::new(Handle::current(), Arc::new(|_, _| {}));
         let (events, told) = recorder();
         let key = key();
         links.open(1, key.clone(), request(&url), events).unwrap();
@@ -767,7 +839,7 @@ mod tests {
 
     #[tokio::test(flavor = "multi_thread")]
     async fn a_close_without_a_code_parks_the_call_as_a_browsers_does_and_bad_codes_are_refused() {
-        let links = CallLinks::new(Handle::current());
+        let links = CallLinks::new(Handle::current(), Arc::new(|_, _| {}));
         let (url, _, received, _room_says) = room().await;
         let (events, told) = recorder();
         let key = key();
@@ -793,7 +865,7 @@ mod tests {
 
     #[tokio::test(flavor = "multi_thread")]
     async fn forgetting_an_open_link_goes_away_and_never_hangs_up() {
-        let links = CallLinks::new(Handle::current());
+        let links = CallLinks::new(Handle::current(), Arc::new(|_, _| {}));
         let (url, _, received, _room_says) = room().await;
         let (events, told) = recorder();
         let key = key();
@@ -807,7 +879,7 @@ mod tests {
 
     #[tokio::test(flavor = "multi_thread")]
     async fn a_room_that_answers_pings_keeps_the_link_and_one_that_answers_nothing_ends_it_as_abnormal() {
-        let links = CallLinks::new(Handle::current());
+        let links = CallLinks::new(Handle::current(), Arc::new(|_, _| {}));
         let (url, _, received, _room_says) = room().await;
         let (events, told) = recorder();
         links.open(1, key(), request(&url), events).unwrap();

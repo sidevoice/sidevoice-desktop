@@ -43,8 +43,8 @@ fn refused(why: NetError) -> Refusal {
 
 impl<A: LaneAudio> AppHost<A> {
     /// Sends the request, as the page at `origin`, and answers `{status, headers: [[name, value]], body}`, whatever the
-    /// status; refused with why nothing came back (`machine_untrusted`, `machine_unencrypted`, `machine_unreachable`,
-    /// `machine_timeout`, `machine_interrupted`, `machine_address`), or `machine_cancelled`.
+    /// status; refused with why nothing came back (`machine_untrusted`, `machine_uncertified`, `machine_unencrypted`,
+    /// `machine_unreachable`, `machine_timeout`, `machine_interrupted`, `machine_address`), or `machine_cancelled`.
     pub async fn machine_request(
         &self,
         page: PageGeneration,

@@ -89,6 +89,14 @@ use tauri::{
     AppHandle, Manager, Runtime, Url, Webview, WebviewUrl, WebviewWindowBuilder,
 };
 
+/// What this build is, in the app's log and, as text, in its executable, where `cargo xtask mobile` reads it back before a
+/// build leaves the runner (xtask/src/mobile/release.rs).
+const BUILD_CHANNEL: &str = concat!(
+    "sidevoice-build-channel=",
+    env!("SIDEVOICE_BUILD_CHANNEL"),
+    ";"
+);
+
 /// The app's one window: the room page, the only caller of the shared commands (capabilities/main.json).
 const WINDOW: &str = "main";
 
@@ -258,113 +266,61 @@ fn global_shortcuts(
     }
 }
 
-/// `host.cue`'s one command (docs/BRIDGE.md -> "The cues"): `action` `available` (whether this phone plays the page's cues
-/// itself), or `start` and `stop` with the cue's `name`; a start may say which `sound` (an id of the bundled web's manifest,
-/// else its default), its `gainDb` (the person's offset, else 0), its `intervalScale` (the person's frequency: what multiplies
-/// the silence after each play, 0.5 to 3; anything else, or none, 1) and `whileLocked` (true: it plays only while the screen is
-/// locked, from each lock to the unlock, `When::WhileLocked`; else at once). The sound is read from the app's own assets, the
-/// web it bundles. The player belongs to the main thread.
+/// `host.cue`'s one command (docs/BRIDGE.md -> "The cues"): `action` `available` (whether this phone plays the thinking sound
+/// itself), or `rule`, the person's settings for it, which hold until the next: `when` it is heard (`never`, `screen-off`,
+/// `always`), the `sound` (an id of the bundled web's manifest, else its default), its `gainDb` (the person's offset, else 0)
+/// and its `intervalScale` (the person's frequency: what multiplies the silence after each play, 0.5 to 3; anything else, or
+/// none, 1). The app does the rest (`Room::settle_cue`). The sound is read from the app's own assets, the web it bundles.
 #[tauri::command]
-// The page's own arguments (six) and the app's two: a command is its wire.
-#[allow(clippy::too_many_arguments)]
 fn cue(
     app: AppHandle,
     webview: Webview,
     action: String,
-    name: Option<String>,
+    when: Option<String>,
     sound: Option<String>,
     gain_db: Option<f64>,
     interval_scale: Option<f64>,
-    while_locked: Option<bool>,
 ) -> Result<bool, serde_json::Value> {
     use sidevoice_mobile_plugin::{
-        cue_available, cue_current, cue_ticket, end_cues, gain_db as offset,
-        interval_scale as frequency, prepare_cue, start_cue, stop_cue, Cue, When,
+        cue_available, gain_db as offset, interval_scale as frequency, prepare_cue,
     };
+    use sidevoice_shared::thinking::When;
     // Every refusal goes to the app's log at warn: the page says it only in its own console.
     let refusal = |why: &str| {
-        tracing::warn!(target: "cue", reason = why, "a cue request was refused and nothing plays");
+        tracing::warn!(target: "cue", reason = why, "a request about the thinking sound was refused");
         serde_json::json!({ "key": "bad_request", "message": why })
     };
     the_page(&app, &webview).map_err(|why| refusal(&why))?;
-    if action == "available" {
-        return Ok(cue_available(|path| assets(&app, path)));
+    match action.as_str() {
+        "available" => return Ok(cue_available(|path| assets(&app, path))),
+        "rule" => {}
+        _ => return Err(refusal("cue takes available or rule")),
     }
-    let cue = name
-        .as_deref()
-        .and_then(Cue::named)
-        .ok_or_else(|| refusal("cue takes the name of a cue the app knows"))?;
-    let start = match action.as_str() {
-        "start" => true,
-        "stop" => false,
-        _ => return Err(refusal("cue takes available, start or stop")),
+    let when = match when.as_deref() {
+        Some("never") => None,
+        named => Some(
+            named
+                .and_then(When::named)
+                .ok_or_else(|| refusal("cue's rule says when: never, screen-off or always"))?,
+        ),
     };
-    if !start {
-        // A start still being read when the page stops the cue plays nothing.
-        end_cues();
-        app.run_on_main_thread(move || stop_cue(cue))
-            .map_err(|_| refusal("the main thread did not take it"))?;
-        return Ok(true);
-    }
     let gain_db = offset(gain_db).map_err(|why| refusal(&why))?;
     let interval_scale = frequency(interval_scale);
-    let when = When::asked(while_locked);
-    // Only in a call whose audio session is open: a page outside a call plays nothing and touches no session. Asked in the room's
-    // own order, so that a start after the call's end finds it ended (and the call's end stops what played: `Room::stop_cue`).
     let room = app
         .try_state::<call::RoomCall>()
-        .ok_or_else(|| refusal("no call"))?;
+        .ok_or_else(|| refusal("no room"))?;
     let handle = app.clone();
-    // Bound to the request: a later start, a stop, a call's end or a page's teardown before it plays makes it a no-op, in
-    // `start_cue`.
-    let ticket = cue_ticket();
-    room.then(move |room| {
-        if !cue_current(ticket) {
-            tracing::info!(target: "cue", ?cue, "a cue start was superseded before it was checked");
-            return;
-        }
-        if let Some(why) = room.cue_refusal() {
-            tracing::warn!(target: "cue", ?cue, reason = why.as_str(), "a cue start was refused and nothing plays");
-            return;
-        }
-        // Read and decoded on a thread of its own: neither the main thread nor the room's, whose next job may be the call's end.
-        // A start made stale meanwhile (a stop, another start, the call's end) is a no-op in `start_cue`; an end queued behind it
-        // on the main thread stops what it played.
-        let spawned = std::thread::Builder::new()
-            .name("cue".into())
-            .spawn(move || {
-                let seed = std::time::SystemTime::now()
-                    .duration_since(std::time::UNIX_EPOCH)
-                    .map_or(1, |since| since.subsec_nanos());
-                let prepared = match prepare_cue(
-                    |path| assets(&handle, path),
-                    sound.as_deref(),
-                    gain_db,
-                    interval_scale,
-                    seed,
-                ) {
-                    Ok(prepared) => prepared,
-                    Err(_) => {
-                        tracing::warn!(target: "cue", ?cue, "the cue did not start because its sound was not prepared");
-                        return;
-                    }
-                };
-                if !cue_current(ticket) {
-                    tracing::info!(target: "cue", ?cue, "a cue start was superseded while its sound was read");
-                    return;
-                }
-                let queued = handle.run_on_main_thread(move || {
-                    if start_cue(cue, prepared, ticket, when).is_err() {
-                        tracing::warn!(target: "cue", ?cue, "the cue did not start");
-                    }
-                });
-                if queued.is_err() {
-                    tracing::warn!(target: "cue", ?cue, "the cue did not start because the main thread did not take it");
-                }
-            });
-        if let Err(error) = spawned {
-            tracing::warn!(target: "cue", ?cue, os_error = error.raw_os_error(), "the cue did not start because no thread could be created");
-        }
+    room.cue_rule(when, move || {
+        let seed = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map_or(1, |since| since.subsec_nanos());
+        prepare_cue(
+            |path| assets(&handle, path),
+            sound.as_deref(),
+            gain_db,
+            interval_scale,
+            seed,
+        )
     });
     Ok(true)
 }
@@ -626,6 +582,7 @@ fn run_app() {
             // The log's file (and its folder): the lines written before it are in it first, and the start event.
             open_log_file(&handle);
             sidevoice_shared::logging::announce(platform::resource::current());
+            tracing::info!(build = BUILD_CHANNEL, "the app's build");
             // A panic from here on may be reported, under the person's setting (`crash_reports`).
             crash_reports::setup(&handle);
             // The headset's buttons and the lock screen's controls act on the call through the page, as the desktop's do,
@@ -701,6 +658,15 @@ fn run_app() {
             call::watch_interruptions(&handle, phone);
             // The page draws while the app is active (Control Center, Siri and alerts resign it without leaving the foreground).
             platform::app_activity::observe(&handle);
+            // What "only with the screen off" follows: the phone's lock. This is the one place that says so: to follow the app
+            // leaving the front instead, call `screen_off(!shown)` in `platform::app_activity::set_page_shown` and not here. That is
+            // whenever the app resigns active, so the sound would also play under Control Center, Siri or an alert.
+            let screen_app = handle.clone();
+            sidevoice_mobile_plugin::watch_screen_off(&handle, move |off| {
+                if let Some(room) = screen_app.try_state::<call::RoomCall>() {
+                    room.screen_off(off);
+                }
+            });
             let page_app = handle.clone();
             WebviewWindowBuilder::new(app, WINDOW, WebviewUrl::App(BUNDLED_INTERFACE.into()))
                 // The page's console warnings and errors, uncaught errors and unhandled rejections, into the app's log (as
@@ -769,7 +735,7 @@ fn run_app() {
                     }
                 })
                 .build()?
-                // The page owns the safe areas: the web view fills the screen, on the system's background (`platform::webview`).
+                // The page owns the safe areas: the web view fills the screen (`platform::webview`).
                 .with_webview(|webview| {
                     platform::webview::fill_screen(&webview);
                     // The system's back (iOS: the edge swipe) goes back in the page's history, where Settings keeps its levels.

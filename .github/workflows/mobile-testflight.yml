@@ -1,24 +1,30 @@
 name: mobile-testflight
 
-# The mobile app's iOS build, signed and uploaded to TestFlight (docs/MOBILE.md → "TestFlight"). It runs on every push
-# to main (no path filter, as mobile-android-signed.yml) and by hand (`workflow_dispatch`), and only from main: it never
-# runs on a pull request, and no other workflow sees what it sees. Every other mobile build is unsigned and has no secret (mobile.yml).
+# The mobile app's iOS build, signed and uploaded to App Store Connect (docs/MOBILE.md → "TestFlight" and "Release"):
+# - a push to main (no path filter, as mobile-android-signed.yml), or a run by hand on it: a nightly, for TestFlight;
+# - a tag `mobile-vX.Y.Z`, or a run by hand on it: the release build of that version, without Developer options. A person
+#   may later choose it for App Store review: nothing here creates a store version, submits or releases one.
+# Both kinds are one workflow so that they share one run number, the build number: no two builds can have the same.
+# It never runs on a pull request, and no other workflow sees what it sees. Every other mobile build is unsigned and has
+# no secret (mobile.yml).
 # - The job's `if` is the first gate: from any other ref, no step runs and no secret is read. A workflow file on another
 #   branch carries its own `if`, so the gate that holds is the environment's: `testflight` is a protected environment
-#   (Settings → Environments) whose deployment branches are `main` only. The App Store Connect key's secrets are the
+#   (Settings → Environments) that only `main` and, once its tag rule is added, `mobile-v*` tags may deploy to. The App Store Connect key's secrets are the
 #   environment's when they are in it, and the repository's otherwise; in the repository they can be read from any branch
 #   that carries a workflow for them, so they belong in the environment.
 # - The secrets are the step's alone (the one that signs), nothing is checked out with a token, and the key's file is
 #   removed when the command ends (`cargo xtask mobile testflight`, xtask/src/mobile/testflight.rs).
 # - The build number is this workflow's run number: it only grows, which TestFlight requires of a version's builds. A
 #   re-run of a run whose upload was accepted has the same number and fails: dispatch again instead of re-running.
-# - Uploads are serialized by the concurrency group below and never cancelled. GitHub keeps one pending run per group, so
+# - Uploads of one ref are serialized by the concurrency group below and never cancelled. A release has its own group, so
+#   that no push to main can drop it while it waits. GitHub keeps one pending run per group, so
 #   if several pushes land during an upload only the newest waits (older pending runs are dropped): the next build is
 #   always the latest main.
 # Every external action is pinned by its full commit SHA, with its version in a comment, as in mobile.yml.
 on:
   push:
     branches: [main]
+    tags: ["mobile-v[0-9]+.[0-9]+.[0-9]+"]
   workflow_dispatch:
 
 permissions:
@@ -26,7 +32,7 @@ permissions:
 
 # An upload that is running is never cut short by the next push or dispatch.
 concurrency:
-  group: mobile-testflight
+  group: mobile-testflight-${{ github.ref }}
   cancel-in-progress: false
 
 env:
@@ -39,7 +45,7 @@ env:
 jobs:
   testflight:
     name: iOS archive to TestFlight
-    if: github.ref == 'refs/heads/main'
+    if: github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/mobile-v')
     runs-on: macos-26
     timeout-minutes: 60
     environment: testflight
@@ -47,6 +53,8 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           persist-credentials: false
+          # A release tag's build needs main's history: it is refused unless its commit is there.
+          fetch-depth: ${{ github.ref_type == 'tag' && '0' || '1' }}
       - name: Rust, as mobile/rust-toolchain.toml says (the toolchain and the four mobile targets)
         working-directory: mobile
         run: |

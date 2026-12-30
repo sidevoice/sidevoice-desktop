@@ -1,7 +1,6 @@
-//! Android: no player of its own yet; the page plays its cues in its own Web Audio (the foreground service keeps the
+//! Android: no player of its own yet; the page plays the sound in its own Web Audio (the foreground service keeps the
 //! webview's audio, which is not the case of iOS's native call session).
 use super::Os;
-use crate::Cue;
 
 pub struct Native;
 
@@ -14,9 +13,17 @@ impl Os for Native {
         Err("cue-unavailable".into())
     }
 
-    fn start(_: Cue, _: &str, _: &[u8]) -> Result<(), String> {
+    fn load(_: &[u8]) -> Result<(), String> {
         Err("cue-unavailable".into())
     }
 
-    fn stop(_: Cue) {}
+    fn sound(_: bool) -> Result<(), String> {
+        Err("cue-unavailable".into())
+    }
+
+    fn plays() -> bool {
+        false
+    }
+
+    fn unload() {}
 }

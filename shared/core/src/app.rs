@@ -217,7 +217,9 @@ impl<A: LaneAudio> AppHost<A> {
         voice.active.observe(Arc::clone(&hooks.calls));
         let downloads = downloads::Downloads::new(Arc::clone(&hooks.downloads));
         let inputs = Arc::new(inputs::Inputs::new(Arc::clone(&hooks.inputs)));
-        let links = crate::call_link::CallLinks::new(runtime.clone());
+        let calls = Arc::clone(&hooks.calls);
+        let links =
+            crate::call_link::CallLinks::new(runtime.clone(), Arc::new(move |link, word| calls.room_said(link, word)));
         let inner = Inner {
             runtime,
             hooks,

@@ -1,7 +1,7 @@
 //! How the app's web view sits on the screen. The page owns the safe areas (the interface declares `viewport-fit=cover`
-//! and pads its own edges with `env(safe-area-inset-*)`), so the web view has to fill the screen under the system bars,
-//! and what is behind it where it does not reach
-//! must be the system's background (light or dark with the device, as the page is), not an unset colour.
+//! and pads its own edges with `env(safe-area-inset-*)`), so the web view has to fill the screen under the system bars
+//! (on an iPad, down to the keyboard), and what is behind it where it does not reach must have a background, not an unset
+//! colour.
 //!
 //! Only iOS asks the app to do it: its window has no background colour set (nothing is drawn there but black), and
 //! the web view takes the frame it was created with. Android's edge-to-edge window is the Android library's
@@ -15,9 +15,9 @@ use imp::Native;
 
 /// What differs per OS: how the web view is made to fill the screen and keep its scale, and what it can say of where it is.
 trait Os {
-    /// Makes the web view fill the screen, locks its zoom (an app is not a document), and gives everything behind it the
-    /// system's background (light or dark with the device) instead of an unset colour. Idempotent: it runs again once the
-    /// window is on screen. Runs on the main thread (`WebviewWindow::with_webview`).
+    /// Makes the web view fill the screen (on an iPad, down to the keyboard), locks its zoom (an app is not a document), and
+    /// gives everything behind it a background (the system's; on an iPad the page's) instead of an unset colour.
+    /// Idempotent: it runs again once the window is on screen. Runs on the main thread (`WebviewWindow::with_webview`).
     fn fill_screen(webview: &PlatformWebview);
 
     /// Where the window, its view and the web view are, and the safe-area insets, in points: `None` where there is no
@@ -40,7 +40,7 @@ trait Os {
     ) -> tauri::Builder<tauri::Wry>;
 }
 
-/// Makes the web view fill the screen, under the status bar and the home indicator.
+/// Makes the web view fill the screen, under the status bar and the home indicator; on an iPad it ends at the keyboard.
 pub fn fill_screen(webview: &PlatformWebview) {
     Native::fill_screen(webview);
 }

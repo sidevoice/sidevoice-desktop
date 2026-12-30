@@ -1,5 +1,6 @@
 use std::cell::RefCell;
 use std::ptr::NonNull;
+use std::sync::Arc;
 use std::time::Duration;
 
 use block2::RcBlock;
@@ -37,11 +38,16 @@ fn gone(main: MainThreadMarker) -> bool {
 
 /// `changed` hears `locked` (or, for `None`, the protected data's state as UIKit says it then) on each `name`, on the main
 /// queue.
-fn observe(name: &NSNotificationName, locked: Option<bool>, changed: fn(bool)) {
+fn observe(
+    name: &NSNotificationName,
+    locked: Option<bool>,
+    changed: &Arc<dyn Fn(bool) + Send + Sync>,
+) {
+    let changed = Arc::clone(changed);
     let block = RcBlock::new(move |_: NonNull<NSNotification>| {
         changed(locked.unwrap_or_else(|| MainThreadMarker::new().is_some_and(gone)));
     });
-    // SAFETY: the main queue runs the block on the main thread; it holds a flag and a plain function, and asks UIKit only there.
+    // SAFETY: the main queue runs the block on the main thread; it holds a flag and a shared `Send + Sync` function, and asks UIKit only there.
     let token = unsafe {
         NSNotificationCenter::defaultCenter().addObserverForName_object_queue_usingBlock(
             Some(name),
@@ -55,9 +61,9 @@ fn observe(name: &NSNotificationName, locked: Option<bool>, changed: fn(bool)) {
 
 /// The watch's observers: the protected data going (the phone locked) and coming back (unlocked), and the app becoming
 /// active, when it is read (the first time as the app launches; again after a change the app missed while suspended, outside
-/// a call). Only Foundation's notification center here, and no reading: the app's plugins are set up before UIKit's
-/// application exists (Tauri's `build`, before `run` enters `UIApplicationMain`), and asking it then ends the app.
-fn watch_here(changed: fn(bool)) {
+/// a call). Only Foundation's notification center here, and no reading: the app may be set up before UIKit's
+/// application exists, and asking it then ends the app.
+fn watch_here(changed: &Arc<dyn Fn(bool) + Send + Sync>) {
     // SAFETY: UIKit's notification names, constant strings for the process's life.
     let (will_lock, unlocked, active) = unsafe {
         (
@@ -98,11 +104,14 @@ impl Os for Native {
                 .unwrap_or(false)
     }
 
-    fn watch<R: Runtime>(app: &AppHandle<R>, changed: fn(bool)) {
+    fn watch<R: Runtime>(app: &AppHandle<R>, changed: Arc<dyn Fn(bool) + Send + Sync>) {
         if MainThreadMarker::new().is_some() {
-            watch_here(changed);
-        } else if app.run_on_main_thread(move || watch_here(changed)).is_err() {
-            tracing::warn!(target: "cue", "the screen's lock is not watched; a cue meant for the lock does not follow it");
+            watch_here(&changed);
+        } else if app
+            .run_on_main_thread(move || watch_here(&changed))
+            .is_err()
+        {
+            tracing::warn!(target: "cue", "the screen's lock is not watched; the thinking sound does not follow it");
         }
     }
 }

@@ -17,7 +17,8 @@ struct Locked {
 }
 
 /// `FLAG_KEEP_SCREEN_ON` on the activity's window, set by the Kotlin plugin on Android's UI thread; the keyguard and the
-/// power manager for the lock (`screenLocked`). No watch: Android has no native cue to gate on it (the page plays its own).
+/// power manager for the lock (`screenLocked`). No watch: Android has no native
+/// thinking sound to gate on it (the page plays it).
 pub struct Native;
 
 impl Os for Native {
