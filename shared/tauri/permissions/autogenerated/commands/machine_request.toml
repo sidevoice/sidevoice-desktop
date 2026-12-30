@@ -1,0 +1,13 @@
+# Automatically generated - DO NOT EDIT!
+
+"$schema" = "../../schemas/schema.json"
+
+[[permission]]
+identifier = "allow-machine-request"
+description = "Enables the machine_request command without any pre-configured scope."
+commands.allow = ["machine_request"]
+
+[[permission]]
+identifier = "deny-machine-request"
+description = "Denies the machine_request command without any pre-configured scope."
+commands.deny = ["machine_request"]

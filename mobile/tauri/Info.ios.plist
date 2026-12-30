@@ -49,13 +49,8 @@
       </array>
     </dict>
   </array>
-  <key>NSAppTransportSecurity</key>
-  <dict>
-    <key>NSAllowsLocalNetworking</key>
-    <true/>
-  </dict>
   <!-- Export compliance. The app has encryption besides the system's: TLS from rustls and aws-lc-rs, linked in for the
-       engine's requests, the call's link and the crash reports. All of it is standard TLS. `false` says no export document
+       engine's requests, the paired machine and the crash reports. All of it is standard TLS. `false` says no export document
        is owed to Apple, which its rules bear out only while the app is not distributed in France: whether it is, or a
        French declaration is made, is the owner's decision, still open (docs/MOBILE.md). -->
   <key>ITSAppUsesNonExemptEncryption</key>

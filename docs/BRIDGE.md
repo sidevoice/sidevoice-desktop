@@ -14,6 +14,7 @@ It uses the seams the web UI already publishes for itself, and never reads or cl
 | `shared/tauri/src/engine.rs`, `shared/core/src/app/engine.rs` | The engine's commands, behind `engine` (below): its catalogues, provider keys and models on disk. The plugin's are the transport (`shared/tauri/ACL.md` says who may call each); `shared/core`'s do the work. |
 | `shared/tauri/src/voice.rs`, `desktop/tauri/src/voice.rs`, `shared/core/src/platform/credentials.rs`, `shared/core/src/app.rs`, `shared/core/src/app/voice.rs`, `shared/core/src/voice.rs`, `shared/core/src/voice/` | The voice call the app runs, behind `voice` (below): the commands in the plugin, what they do and the hooks the app gives the host (admission, events, keys: `shared/core`'s `AppHost`, `desktop/tauri/src/app_hooks.rs`), the call host, the models it picks from the catalogues and the settings the page sends in `shared/core` (unit-tested), and the keychain the engine reads provider keys from. |
 | `shared/core/src/call_link.rs`, `shared/core/src/app/call_link.rs`, `shared/tauri/src/call_link.rs` | The call's link to the room, behind `callLink` (below): the core's call websocket, held by the app so it goes on while a phone freezes the page. |
+| `shared/core/src/platform/net.rs`, `shared/core/src/app/machines.rs`, `shared/tauri/src/machines.rs` | What the page asks of a paired machine, behind `machines` (below), and the one way out of the app that carries a device's token: which address is trusted how, and the check of the machine's key. |
 | `desktop/tauri/src/local_host.rs`, `desktop/local-host/` | This computer's own core, behind `localHost` (below; docs/LOCAL_HOST.md). |
 | `desktop/tauri/src/tray.rs` | The menu-bar icon and its menu. |
 | `desktop/tauri/js/call-controls-bridge.js` | Injected into the call controls card's window (below). |
@@ -347,10 +348,10 @@ app's composition is always there; what is a fact of one OS or one build is obse
 | `microphone` | always | Native microphone access; `openSettings` only where the OS has a privacy page; `help(language)`, the app's words for a blocked one. |
 | `messages(language)` | always | The app's wording of the web's texts its place changes, for that exact language: `{ "<web catalogue key>": text }` ("The message overlay", below). |
 | `engine`, `voice` | always | The model engine and the voice call the app runs (below). |
-| `callLink` | always | The call's link to the room, which the app opens and keeps: `open(url, protocols)`, a socket the page drives as a browser's websocket ("The call link", below). |
+| `callLink` | always | The call's link to the room, which the app opens and keeps: `open(url, protocols, machine)`, a socket the page drives as a browser's websocket ("The call link", below). |
 | `presence` | only where the app owns the system's media | `{ media: "app" }`, supplied by `platform::media_controls::available()`: macOS. The mobile app offers it always (iOS and Android own the media; docs/MOBILE.md → "The bridge"). Its optional `screenAwake` member (`{ supported, acquire(), release(), onReleased(listener) }`, the page's `ScreenAwake`) is the app holding the screen on during a call; where it is absent the page holds no screen of its own inside an app (the webview's Screen Wake Lock does not hold) and Settings does not offer the row. The mobile app offers it (docs/MOBILE.md); the desktop does not yet (sidevoice/sidevoice-core#267). |
 | `pairings` | always | The pairings the app keeps for the page (above). |
-| `reach` | always | `{ plainHttpPrivate: true }`: the webview, at the app's own origin, sends plain http to a private address; whom it may send a secret to, and with whose consent, stay the page's policy. |
+| `machines` | always | What the page asks of a paired machine besides the call: `request({url, machine, method, headers, body, timeout}, signal?)`, sent by the app, which checks the machine first ("The machine requests", below). |
 | `localHost` | always | This computer's own core (below). |
 | `reset` | always | `deleteAll`, `resetReport`, and `uninstall` only where the app can remove itself (macOS). |
 | `shortcuts` | the desktop app, and the mobile app | The desktop: below, always. The phone: the headset's two presses alone, never the others (below, "The shortcuts"). |
@@ -995,13 +996,58 @@ What is this app's own:
   when a provider is listed, or its model loaded or called. `host.engine.testCredential` writes nothing: its key goes
   only to a trial engine of its own.
 
+## The machine requests
+
+`window.__sidevoiceHost.host.machines` sends what the page asks of a paired machine besides the call: pairing, its state,
+its conversations, its settings. The page does not `fetch` a machine: a browser's request cannot be told to accept one key
+and no other, and a machine's own address has no certificate an authority vouches for. This computer's own core
+(`http://127.0.0.1`) is the exception: nothing is on the way, and the page asks it itself.
+
+`request({url, machine, method, headers, body, timeout}, signal?)`: `machine` is the paired machine's fingerprint (the
+SHA-256 of its public key, from the pairing or its code), `headers` `[[name, value]]`, `body` text, `timeout` in
+milliseconds (at most 60 s). It answers `{status, headers, body}` whatever the status, a redirect included: none is
+followed. It rejects with a `key` when nothing came back:
+
+| `key` | Why |
+|---|---|
+| `machine_address` | nothing may be sent there: not `https`, this computer, or a machine's own address and no fingerprint |
+| `machine_unreachable` | nobody answered |
+| `machine_untrusted` | something answered and could not prove it is the machine |
+| `machine_unencrypted` | something answered without encryption: a Sidevoice from before it had any, or something in between |
+| `machine_timeout` | no answer in the time given |
+| `machine_interrupted` | the answer broke off, or passed what the app takes (16 MB) |
+| `machine_cancelled` | the page's `signal` gave it up |
+
+**Which address is trusted how** (`shared/core/src/platform/net.rs`, one rule for the requests and the call's link, read
+from the address alone, before anything is connected):
+
+| Address | What it must prove |
+|---|---|
+| loopback (`127.0.0.0/8`, `::1`, `localhost`) | nothing: it is this computer, and the only place anything goes plain |
+| an IP address; a name without a dot; a name under `.local`, `.localhost`, `.lan`, `.home`, `.internal`, `.localdomain`, `.home.arpa` | TLS 1.3, and that it holds the paired machine's key: its certificate's key has the pairing's fingerprint **and** signed this handshake. The certificate's names, dates and issuer say nothing and are not read |
+| any other name | a certificate the system trusts for it, as for any site: it is somebody's server in front of the machine, a proxy of the person's own, and it reads what passes. The page says so |
+
+Nothing is sent before the proof, every connection proves it again (no TLS session is resumed), and a failure is an answer
+for the person, never a reason to try another way. TLS is rustls on every system (`platform/net/bundled.rs`); each
+system's file (`platform/net/<os>.rs`) is where one with its own would answer instead. The attack tests
+(`platform/net/tests.rs`) run with the crate's.
+
+**What keeps a missed request from leaving in the clear**: the page's security policy (`security.csp` in both
+`tauri.conf.json`) lets it connect to the app and, on the desktop, to this computer; Android's network security config
+and iOS's App Transport Security refuse plain http under it (docs/MOBILE.md). A `fetch` to a machine then fails, whatever
+its scheme. `test/plain-http.test.mjs` holds the four settings.
+
+Commands (`plugin:sidevoice-shared-tauri|<command>`, each with the page's number, ACL.md): `machine_request {page, key,
+request}` and `machine_cancel {page, key}`. The app adds the asking page's `Origin`, which the core reads as it does a
+browser's. Nothing of a request is logged.
+
 ## The call link
 
 `window.__sidevoiceHost.host.callLink` is the call's link to the room: the websocket the call speaks the core's call
 protocol over (sidevoice-core `server/call`), opened, kept and read by the app instead of the page. Every app offers
 it (the desktop and the phone alike). The page never opens its own call socket where it is offered; in a browser the
 page keeps its own websocket. The seam is sidevoice-web's `CallLink` (`apps/web/src/host/types.ts`): `open(url,
-protocols)` answers a socket with the part of a browser's `WebSocket` the call uses (`readyState` and its numbers,
+protocols, machine)` (`machine`: the paired machine's fingerprint) answers a socket with the part of a browser's `WebSocket` the call uses (`readyState` and its numbers,
 `send`, `close`, `onopen`, `onmessage`, `onerror`, `onclose`), so the page drives the app's link exactly as it drives
 a browser's socket, and the core sees the same protocol from either.
 
@@ -1040,16 +1086,16 @@ What the page reads of a socket is what it reads of a browser's: `onopen`, then 
 are let go; sends and the close reach the room in the order asked. `close(code, reason)` is checked as a browser checks
 it: a code is 1000 or 3000–4999 (else `InvalidAccessError`), a reason at most 123 bytes of UTF-8 (else `SyntaxError`);
 `close()` with neither sends a close frame without a code (the room reads 1005 and parks the call, as when a browser's
-page unloads), and a reason without a code is 1000. A `ws://` link opens only to a loopback or private-network host
-(sidevoice-web `privateHost`: the device's token travels in its subprotocols); anything else needs `wss://`. TLS is rustls on the system's verifier
-(rustls-platform-verifier, set up on Android by the mobile app, `platform/tls`), the stack the engine's requests use.
+page unloads), and a reason without a code is 1000. The device's token travels in its subprotocols, so the other end proves itself first, by the
+rule of "The machine requests" (above): `ws://` opens to this computer only, and `wss://` to a machine that holds the paired
+key, or to a public name the system trusts (rustls-platform-verifier, set up on Android by the mobile app, `platform/tls`).
 The socket carries the asking page's `Origin`, as its own websocket would (`tauri://localhost`, `http://tauri.localhost`: the local
 host's proxy refuses an upgrade without an app origin, so a link without one never reached this computer's core), and the page's language as `Accept-Language`
 (the room's close reasons are worded in it). Nothing the link carries is logged: only that it opened and how it
 closed (its code).
 
 Commands (`plugin:sidevoice-shared-tauri|<command>`, each with the page's number, ACL.md): `call_link_open {page, key,
-url, protocols, language?, events}` (`url` `wss://`, or `ws://` to a private host, else `call_link_url` /
+url, machine?, protocols, language?, events}` (`url` `wss://`, or `ws://` to this computer, else `call_link_url` /
 `call_link_insecure`; answers at once, the link tells over `events` `{type: "open"}`, `{type: "message", index, data}`,
 `{type: "error"}` and `{type: "close", code, reason, wasClean, last}`), `call_link_send {page, key, text}`
 (`call_link_not_open` before it opened), `call_link_close {page, key, code?, reason?}` (neither: a codeless close;
@@ -1065,7 +1111,7 @@ Not done yet:
 - While the page is frozen, the app keeps the call and what the room says, but does not speak the replies itself, send
   the turns the person says, or feed the Live Activity from the link: those are still the page's, done when it runs
   again. Whether to move that native is a decision still open (sidevoice-desktop#551).
-- The app's socket is not the browser's network stack: it is plain Tokio TCP, so it does not use the system's HTTP
+- The app's socket and its requests are not the browser's network stack: the socket is plain Tokio TCP, so it does not use the system's HTTP
   proxy or PAC settings, does not race IPv6 and IPv4 addresses (no happy eyeballs: it tries the resolver's addresses
   one after another, each until it fails), and does not trigger VPN on demand rules that only a system networking API (`NSURLSession`,
   `Network.framework`) triggers. A core reached only through one of those works in the browser and not in the app's

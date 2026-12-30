@@ -24,16 +24,14 @@ of host is a crate, never a condition (AGENTS.md → "Host kind is a crate bound
   from the left, and the swipe from the right (forward) with it. Where the system already animated the swipe, the page does not
   slide Settings' levels again (`PopStateEvent.hasUAVisualTransition`, sidevoice-web).
 - **The origin** the page presents is Tauri's own: `http://tauri.localhost` on Android, `tauri://localhost` on iOS
-  (`sidevoice-shared-tauri`'s `platform/origin.rs`, the one the desktop app reads too). The node accepts both without configuration (docs/TARGETS.md). On Android the page
-  is on http, so reaching a node's plain-http address on the local network is not mixed content.
-- **Plain http to the local network.** A node on the local network has an address no certificate can name, so the app
-  may speak plain http to it. On Android that is a network security config in `mobile/tauri/plugin/android`, merged into the
-  app's manifest (the template's release build says `usesCleartextTraffic=false`, which a network security config
-  overrides). It permits cleartext for **every** destination: the config names hosts, not private address ranges, and a
-  pairing code carries whatever address the machine has. What keeps the app off public http is the page's own reach
-  policy (it refuses a public address over http) and that the only page is the bundled one. On iOS it is
-  `NSAllowsLocalNetworking` (`mobile/tauri/Info.ios.plist`), which allows local addresses and leaves App Transport Security on
-  for everything else.
+  (`sidevoice-shared-tauri`'s `platform/origin.rs`, the one the desktop app reads too). The node accepts both without configuration (docs/TARGETS.md).
+- **No plain http, to anywhere.** The app speaks to a machine itself, over TLS that checks the machine's key
+  (docs/BRIDGE.md → "The machine requests"), so the web view needs no exception, and a request of the page's that went
+  another way fails. Three settings hold it: the page's `connect-src` (`mobile/tauri/tauri.conf.json`), which names the app
+  alone, for the phone has no machine on it; on Android a network security config in `mobile/tauri/plugin/android`, merged into
+  the app's manifest, which refuses cleartext to all but `tauri.localhost` and `ipc.localhost`, the page and its bridge,
+  answered inside the app; on iOS App Transport Security with no exception. Neither system's rule sees the app's own
+  sockets: what holds those is `shared/core/src/platform/net.rs`.
 - **No pairings in backups.** The pairings hold the access token to the person's computer, so they are excluded from
   every OS backup and device transfer (operator decision, 2026-11-01), like the provider keys: after a restore the person
   pairs again. The record is `pairings/pairings.json` in the app's files, alone in its folder, so one folder is what is kept
@@ -73,8 +71,8 @@ of host is a crate, never a condition (AGENTS.md → "Host kind is a crate bound
     those APIs, and a call the manifest gives no reason for fails the build, so a library that brings one in is caught
     where it lands.
   - *Export compliance: standard TLS of the app's own; France is open.* Besides the system's TLS (the web view) and hashing,
-    the iOS build links rustls with aws-lc-rs: through `reqwest` (the engine's providers and downloads, the crash reports)
-    and `tokio-rustls` (the call's link, `shared/core/src/call_link.rs`). `cargo tree --locked -p sidevoice-mobile --target
+    the iOS build links rustls with aws-lc-rs: through `reqwest` (the engine's providers and downloads, the crash reports,
+    the requests to a machine) and `tokio-rustls` (the call's link), both of the last in `shared/core/src/platform/net/bundled.rs`. `cargo tree --locked -p sidevoice-mobile --target
     aarch64-apple-ios -e normal -i aws-lc-rs` shows it.
     - *Apple.* The key is `false` when the app, its libraries included, "only uses forms of encryption that are exempt from
       export compliance documentation requirements"
@@ -110,7 +108,7 @@ part, `mobile/tauri/js/mobile-bridge.js`, which assembles `host`:
 | `pairings` | The pairings in the app's private storage (`mobile/tauri/src/pairings.rs`), not the webview's. |
 | `presence` | `{ media: "app" }`: the app owns the call's audio, so the page registers no Media Session and plays no Now Playing element of its own. `screenAwake` keeps the screen on during a call when the person asked for it (Settings, Call): the page asks the app's own `keep_screen_on`, which sets iOS `isIdleTimerDisabled` / Android `FLAG_KEEP_SCREEN_ON` (below), since a phone's webview has no Screen Wake Lock that holds. The app answers the headset's play/pause and the lock screen's (the shared plugin's `platform/media_controls`: MediaPlayer on iOS, a `MediaSession` held by the call's service on Android; docs/MEDIA_CONTROLS.md). |
 | `shortcuts` | The headset's presses, the only shortcuts a phone has (docs/BRIDGE.md → "The shortcuts" → "The mobile app"): `get`, `subscribe` and `setHeadset`, reporting the `headset` group alone (`shortcuts: {}`, `inApp: false`) with what each press can do on this phone (`actions`, from the shared media controls' `presses`), so Settings › Shortcuts shows only that, with no platform check in the page. Single press: mute, and the double press: nothing, until chosen (say one thing, skip what is playing, or mute), where the press can do it. Kept in `headset.json` of the app's own files (`mobile/tauri/src/bridge.rs` (`headset`)), untouched by what a press can do; what the presses do is `shared/headset`'s, shared with the desktop. **iOS**: in a call only the AirPods / Beats Press to Mute reaches the app (a headset's other presses are hands-free call control, which iOS gives only to CallKit calls), opted in at launch through `AVAudioApplication` (docs/MEDIA_CONTROLS.md): the single press is reported as the system's mute alone and there is no double press, so the page shows a line and no choice. No Now Playing, no remote commands, at any time. **Android**: both presses, every action: the call service's `MediaSession` (`onPlay`, `onPause`, and `onSkipToNext` for the double press: the framework turns a headset's PLAY_PAUSE or HEADSETHOOK pressed twice within the system's double-tap time into it, with skip-to-next advertised only while the double press has an action, so that a single press is immediate otherwise), released with the service at hang-up. With "Treat calls as system calls" on, the system mutes: `managedBySystem`, the rows are read-only. |
-| `reach` | `{ plainHttpPrivate: true }`, as on the desktop. |
+| `machines` | What the page asks of a paired machine, sent by the app, which checks its key first, as on the desktop (docs/BRIDGE.md → "The machine requests"). |
 | `deviceName` | The name the person gave the phone (`mobile/tauri/src/platform/device_name`), read when the window is made: on Android `Settings.Global` `device_name`, else `Settings.Secure` `bluetooth_name`, else the model (`Samsung SM-A600FN`), with no permission; on iOS `UIDevice.current.name`, which since iOS 16 is the generic model ("iPhone") without the user-assigned-device-name entitlement. Without it the page would name the phone from the webview's user agent ("Chrome on Android"). |
 | `debug` | The developer options of a nightly or a dev build (docs/BRIDGE.md → "The developer options"); absent in a release. One switch, on Android only, `systemCall` ("Treat calls as system calls", off by default: "The system's call" below; `available` is empty on iOS), kept in `developer-options.json` of the app's own files and set through the app's own `developer_options` command (`mobile/tauri/src/developer_options.rs`). |
 

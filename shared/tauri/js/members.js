@@ -1,5 +1,6 @@
 // The members of the page's `host` that every Sidevoice app shares, whatever shell it is made with
-// (sidevoice-shared): the app's engine, the voice call it runs, the call's link to the room, the microphone's permission and the pairings, and
+// (sidevoice-shared): the app's engine, the voice call it runs, the call's link to the room, the requests to a machine, the microphone's
+// permission and the pairings, and
 // the room page's call state reported to the app, with the commands the app runs on it. They name no shell: what
 // reaches the app is a `transport`, handed in, that has the shape below (the shell's binding makes it).
 //
@@ -570,9 +571,31 @@
     return Object.freeze({ snapshot, report, run, joined: () => reportedJoined, start });
   }
 
-  /** The call's link to the room, held by the app (docs/BRIDGE.md → "The call link"): `open(url, protocols)` answers a
-   *  socket with the part of a browser's `WebSocket` the page's call uses (`readyState` and its numbers, `send`, `close`,
-   *  `onopen`, `onmessage`, `onerror`, `onclose`), whose socket is the app's. The app answers the room's keepalive itself,
+  /** What the page asks of a paired machine besides the call (docs/BRIDGE.md → "The machine requests"):
+   *  `request({url, machine, method, headers, body, timeout}, signal?)` answers `{status, headers, body}`, whatever the status, or
+   *  rejects with the `key` of why nothing came back. The app sends it, and checks that the other end is the machine before it
+   *  says anything; `signal`, a browser's, gives it up. */
+  function machines() {
+    const epoch = Math.random().toString(36).slice(2, 10);
+    let asked = 0;
+    function request({ url, machine, method, headers, body, timeout }, signal) {
+      const key = `request-${epoch}-${++asked}`;
+      const cancel = () => { paged("machine_cancel", { key }).catch(() => {}); };
+      signal?.addEventListener("abort", cancel, { once: true });
+      const wanted = {
+        url: String(url), machine: String(machine), method: String(method ?? "GET"),
+        headers: [...(headers ?? [])].map(([name, value]) => [String(name), String(value)]),
+        body: body === undefined || body === null ? null : String(body), timeout,
+      };
+      return paged("machine_request", { key, request: wanted }).finally(() => signal?.removeEventListener("abort", cancel));
+    }
+    return Object.freeze({ request });
+  }
+
+  /** The call's link to the room, held by the app (docs/BRIDGE.md → "The call link"): `open(url, protocols, machine)` answers a
+   *  socket to `machine` (the paired machine's fingerprint, which the app checks before it says anything), with the part of a
+   *  browser's `WebSocket` the page's call uses (`readyState` and its numbers, `send`, `close`, `onopen`, `onmessage`,
+   *  `onerror`, `onclose`), whose socket is the app's. The app answers the room's keepalive itself,
    *  so the page never sees a `voice-ping`, and keeps what the room sends: a page that runs again after the system froze it
    *  (a locked phone) asks the app for what came after the last frame it read, so nothing that came meanwhile is lost
    *  and nothing is read twice. The link's channel hands each event as it comes (`{ordered: false}`): the frames' own
@@ -598,7 +621,7 @@
     /** How many bytes `text` is in UTF-8 (a lone surrogate as the replacement character a browser sends). */
     const utf8 = (text) => encodeURIComponent(String(text).toWellFormed?.() ?? String(text)).replace(/%[0-9A-F]{2}/g, "x").length;
 
-    function open(url, protocols) {
+    function open(url, protocols, machine) {
       const key = `link-${epoch}-${++opened}`;
       let readyState = 0;
       let last = 0; // the index of the last of the room's frames the page read
@@ -708,7 +731,7 @@
       }
       links.set(key, { catchUp });
       paged("call_link_open", {
-        key, url: String(url), protocols: [...(protocols ?? [])].map(String), language: win.navigator?.language ?? null,
+        key, url: String(url), machine: machine ?? null, protocols: [...(protocols ?? [])].map(String), language: win.navigator?.language ?? null,
         events: channel(deliver, { ordered: false }),
       }).catch(() => {
         deliver({ type: "error" });
@@ -731,5 +754,5 @@
     };
   }
 
-  return Object.freeze({ engine, voice, callLink, microphone, pairings, crashReports, room, messages });
+  return Object.freeze({ engine, voice, callLink, machines, microphone, pairings, crashReports, room, messages });
 })

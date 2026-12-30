@@ -31,16 +31,12 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use serde_json::{json, Value};
-use tokio::io::{AsyncRead, AsyncWrite};
-use tokio::net::TcpStream;
 use tokio::runtime::Handle;
 use tokio::sync::mpsc;
-use tokio_tungstenite::tungstenite::client::IntoClientRequest;
-use tokio_tungstenite::tungstenite::http::HeaderValue;
 use tokio_tungstenite::tungstenite::protocol::frame::coding::CloseCode;
 use tokio_tungstenite::tungstenite::protocol::CloseFrame;
-use tokio_tungstenite::tungstenite::Message;
-use tokio_tungstenite::WebSocketStream;
+
+use crate::platform::net::{self, Message, NetError, Socket, SocketRequest};
 
 /// How many of the room's frames a link keeps for a page that comes back: the room keeps as many for a call that resumes.
 pub const KEPT_FRAMES: usize = 512;
@@ -79,8 +75,10 @@ pub type LinkEvents = Arc<dyn Fn(Value) + Send + Sync>;
 /// What the page asks a link to open: the socket's address and its subprotocols, as a page would open a websocket.
 #[derive(Debug, Clone)]
 pub struct LinkRequest {
-    /// `wss://`, or `ws://` to a loopback or private-network host ([`private_host`]).
+    /// `wss://`, or `ws://` to this computer (`platform::net` says which address is trusted how).
     pub url: String,
+    /// The fingerprint of the paired machine: what an address of its own must prove before anything is sent.
+    pub machine: Option<String>,
     /// The subprotocols the socket offers (the core's `sidevoice` and the device's token, `sidevoice.token.…`).
     pub protocols: Vec<String>,
     /// The page's language, as `Accept-Language`: the room words its close reasons in it.
@@ -106,7 +104,7 @@ const BAD_URL: LinkRefusal =
     LinkRefusal { key: "call_link_url", message: "A call link opens a ws:// or wss:// address." };
 const INSECURE: LinkRefusal = LinkRefusal {
     key: "call_link_insecure",
-    message: "A call link opens ws:// only to a loopback or private-network address.",
+    message: "A call link opens ws:// only to this computer, and a machine's own address only with its fingerprint.",
 };
 const BAD_CODE: LinkRefusal =
     LinkRefusal { key: "call_link_close_code", message: "A call link closes with 1000 or a code from 3000 to 4999." };
@@ -197,19 +195,12 @@ impl CallLinks {
     /// Opens a link for page `owner` under `key`, its events to `events`. It answers at once: whether the socket opens
     /// is told by its events (`open`, or `error` then `close`), as a browser's websocket tells it.
     pub fn open(&self, owner: u64, key: String, request: LinkRequest, events: LinkEvents) -> Result<(), LinkRefusal> {
-        let secure = match request.url.split_once("://").map(|(scheme, _)| scheme.to_ascii_lowercase()) {
-            Some(scheme) if scheme == "wss" => true,
-            Some(scheme) if scheme == "ws" => false,
-            _ => return Err(BAD_URL),
-        };
-        // The device's token travels in the subprotocols: in the clear only where the page would send it in the clear
-        // (sidevoice-web device-pairing.js `privateHost`).
-        if !secure {
-            let handshake = request.url.as_str().into_client_request().map_err(|_| BAD_URL)?;
-            if !handshake.uri().host().is_some_and(private_host) {
-                return Err(INSECURE);
-            }
+        if !matches!(request.url.split_once("://"), Some((scheme, _)) if ["ws", "wss"].iter().any(|known| scheme.eq_ignore_ascii_case(known)))
+        {
+            return Err(BAD_URL);
         }
+        // The device's token travels in the subprotocols: never in the clear to another computer.
+        net::socket_allowed(&request.url, request.machine.as_deref()).map_err(|_| INSECURE)?;
         let mut links = self.links.lock().unwrap();
         if links.contains_key(&key) {
             return Err(TAKEN);
@@ -223,7 +214,7 @@ impl CallLinks {
         let (asks, asked) = mpsc::unbounded_channel();
         links.insert(key, Link { owner, kept: Arc::clone(&kept), asks, opened });
         Self::forget_oldest_closed(&mut links, owner);
-        self.runtime.spawn(run(request, secure, kept, asked, events));
+        self.runtime.spawn(run(request, kept, asked, events));
         Ok(())
     }
 
@@ -365,54 +356,26 @@ fn going_away() -> Option<(u16, String)> {
     Some((GOING_AWAY, String::new()))
 }
 
-/// A host only a private network reaches, as sidevoice-web's `privateHost` (device-pairing.js) says it: loopback
-/// (`localhost`, 127/8, `::1`), 10/8, 172.16/12, 192.168/16, 100.64/10 (carrier-grade NAT, Tailscale), IPv6 unique-local
-/// (fc00::/7) and `*.local` names. Anything else is public, and a `ws://` link is not opened to it.
-pub fn private_host(host: &str) -> bool {
-    let host = host.trim_start_matches('[').trim_end_matches(']').to_ascii_lowercase();
-    if host == "localhost" || host == "::1" {
-        return true;
-    }
-    let name = host.strip_suffix('.').unwrap_or(&host);
-    if let Some(name) = name.strip_suffix(".local") {
-        return !name.is_empty()
-            && name
-                .split('.')
-                .all(|label| !label.is_empty() && label.chars().all(|c| c.is_ascii_alphanumeric() || c == '-'));
-    }
-    if let Ok(v4) = host.parse::<std::net::Ipv4Addr>() {
-        let [a, b, ..] = v4.octets();
-        return a == 10
-            || a == 127
-            || (a == 172 && (16..=31).contains(&b))
-            || (a == 192 && b == 168)
-            || (a == 100 && (64..=127).contains(&b));
-    }
-    host.parse::<std::net::Ipv6Addr>().is_ok_and(|v6| v6.segments()[0] & 0xfe00 == 0xfc00)
-}
-
 /// A link's life: the socket opened, then the room's frames and the page's asks, until it closes.
 async fn run(
     request: LinkRequest,
-    secure: bool,
     kept: Arc<Mutex<Kept>>,
     mut asked: mpsc::UnboundedReceiver<Ask>,
     events: LinkEvents,
 ) {
-    let connecting = tokio::time::timeout(CONNECT_PATIENCE, connect(&request, secure));
+    let connecting = tokio::time::timeout(CONNECT_PATIENCE, connect(request));
     // A close asked while the socket opens ends it before it is open: nothing is said to the room.
     let opened = tokio::select! {
-        opened = connecting => opened.unwrap_or(Err(())),
-        _ = closed_before_open(&mut asked) => Err(()),
+        opened = connecting => opened.unwrap_or(Err(NetError::Timeout)),
+        _ = closed_before_open(&mut asked) => Err(NetError::Interrupted),
     };
     let ended = match opened {
-        Err(()) => {
-            tracing::info!(secure, "call link: the socket did not open");
+        Err(why) => {
+            tracing::info!(why = why.key(), "call link: the socket did not open");
             events(json!({"type": "error"}));
             Ended { code: ABNORMAL, reason: String::new(), clean: false }
         }
-        Ok(Socket::Plain(socket)) => serve(*socket, &kept, &mut asked, &events).await,
-        Ok(Socket::Tls(socket)) => serve(*socket, &kept, &mut asked, &events).await,
+        Ok(socket) => serve(socket, &kept, &mut asked, &events).await,
     };
     tracing::info!(code = ended.code, clean = ended.clean, "call link closed");
     let last = {
@@ -436,57 +399,18 @@ async fn closed_before_open(asked: &mut mpsc::UnboundedReceiver<Ask>) {
     }
 }
 
-enum Socket {
-    Plain(Box<WebSocketStream<TcpStream>>),
-    Tls(Box<WebSocketStream<tokio_rustls::client::TlsStream<TcpStream>>>),
-}
-
 /// The socket opened, with the request's subprotocols (the room answers with the first), language and origin.
-async fn connect(request: &LinkRequest, secure: bool) -> Result<Socket, ()> {
-    let mut handshake = request.url.as_str().into_client_request().map_err(|_| ())?;
-    if !request.protocols.is_empty() {
-        let offered = HeaderValue::from_str(&request.protocols.join(", ")).map_err(|_| ())?;
-        handshake.headers_mut().insert("Sec-WebSocket-Protocol", offered);
-    }
-    if let Some(language) = request.language.as_deref().and_then(|language| HeaderValue::from_str(language).ok()) {
-        handshake.headers_mut().insert("Accept-Language", language);
-    }
-    if let Some(origin) = request.origin.as_deref().and_then(|origin| HeaderValue::from_str(origin).ok()) {
-        handshake.headers_mut().insert("Origin", origin);
-    }
-    let uri = handshake.uri().clone();
-    let host = uri.host().ok_or(())?.trim_start_matches('[').trim_end_matches(']').to_owned();
-    let port = uri.port_u16().unwrap_or(if secure { 443 } else { 80 });
-    let tcp = TcpStream::connect((host.as_str(), port)).await.map_err(|_| ())?;
-    let _ = tcp.set_nodelay(true);
-    if !secure {
-        let (socket, _) = tokio_tungstenite::client_async(handshake, tcp).await.map_err(|_| ())?;
-        return Ok(Socket::Plain(Box::new(socket)));
-    }
-    let name = rustls::pki_types::ServerName::try_from(host).map_err(|_| ())?;
-    let tls = tokio_rustls::TlsConnector::from(tls_config()?).connect(name, tcp).await.map_err(|_| ())?;
-    let (socket, _) = tokio_tungstenite::client_async(handshake, tls).await.map_err(|_| ())?;
-    Ok(Socket::Tls(Box::new(socket)))
-}
-
-/// The TLS the app's other requests use: the system's own certificate verifier (rustls-platform-verifier; set up on
-/// Android by the mobile app), on aws-lc-rs.
-fn tls_config() -> Result<Arc<rustls::ClientConfig>, ()> {
-    use rustls_platform_verifier::BuilderVerifierExt;
-    let provider = Arc::new(rustls::crypto::aws_lc_rs::default_provider());
-    let config = rustls::ClientConfig::builder_with_provider(provider)
-        .with_safe_default_protocol_versions()
-        .map_err(|_| ())?
-        .with_platform_verifier()
-        .map_err(|_| ())?
-        .with_no_client_auth();
-    Ok(Arc::new(config))
+async fn connect(request: LinkRequest) -> Result<Socket, NetError> {
+    let headers = [("Accept-Language", request.language), ("Origin", request.origin)];
+    let headers = headers.into_iter().filter_map(|(name, value)| Some((name, value?))).collect();
+    let LinkRequest { url, machine, protocols, .. } = request;
+    net::open_socket(SocketRequest { url, machine, protocols, headers }).await
 }
 
 /// An open link: the room's frames kept and told, the keepalive answered, the room pinged, the page's asks sent, until it
 /// closes.
-async fn serve<S: AsyncRead + AsyncWrite + Unpin>(
-    mut socket: WebSocketStream<S>,
+async fn serve(
+    mut socket: Socket,
     kept: &Mutex<Kept>,
     asked: &mut mpsc::UnboundedReceiver<Ask>,
     events: &LinkEvents,
@@ -528,7 +452,7 @@ async fn serve<S: AsyncRead + AsyncWrite + Unpin>(
                     };
                     kept.lock().unwrap().ready = Ready::Closing;
                     let frame = frame.map(|(code, reason)| CloseFrame { code: CloseCode::from(code), reason: reason.into() });
-                    if socket.close(frame).await.is_err() {
+                    if socket.send(Message::Close(frame)).await.is_err() {
                         return Ended { code: ABNORMAL, reason: String::new(), clean: false };
                     }
                     closing = Some(tokio::time::Instant::now() + CLOSE_PATIENCE);
@@ -610,6 +534,7 @@ mod tests {
     use futures_util::{SinkExt, StreamExt};
     use tokio::net::TcpListener;
     use tokio_tungstenite::tungstenite::handshake::server::{Request, Response};
+    use tokio_tungstenite::tungstenite::http::HeaderValue;
 
     use super::*;
 
@@ -682,6 +607,7 @@ mod tests {
     fn request(url: &str) -> LinkRequest {
         LinkRequest {
             url: url.to_owned(),
+            machine: None,
             protocols: vec!["sidevoice".into(), "sidevoice.token.secret".into()],
             language: Some("es-ES".into()),
             origin: Some("tauri://localhost".into()),
@@ -822,7 +748,11 @@ mod tests {
             json!({"type": "close", "code": 1006, "reason": "", "wasClean": false, "last": 0})
         );
         assert_eq!(links.open(1, "x".into(), request("https://example.com"), recorder().0), Err(BAD_URL));
-        assert_eq!(links.open(1, "x".into(), request("ws://core.example.com/"), recorder().0), Err(INSECURE));
+        for refused in
+            ["ws://core.example.com/", "ws://192.168.1.20:10829/", "ws://mac.local/", "wss://192.168.1.20:10829/"]
+        {
+            assert_eq!(links.open(1, "x".into(), request(refused), recorder().0), Err(INSECURE), "{refused}");
+        }
         assert_eq!(links.open(1, key, request(&url), recorder().0), Err(TAKEN));
     }
 
@@ -896,7 +826,7 @@ mod tests {
         });
         let (events, told) = recorder();
         let key = key();
-        let plain = LinkRequest { url, protocols: Vec::new(), language: None, origin: None };
+        let plain = LinkRequest { url, machine: None, protocols: Vec::new(), language: None, origin: None };
         links.open(1, key.clone(), plain, events).unwrap();
         until(|| types(&told).last().map(String::as_str) == Some("close")).await;
         assert_eq!(types(&told), ["open", "close"]);
@@ -904,41 +834,6 @@ mod tests {
         assert_eq!((close["code"].clone(), close["wasClean"].clone()), (json!(1006), json!(false)));
         assert_eq!(links.since(1, &key, 0).unwrap()["close"]["code"], 1006);
         drop(gone);
-    }
-
-    #[test]
-    fn plain_ws_goes_only_to_hosts_a_private_network_reaches() {
-        for host in [
-            "localhost",
-            "127.0.0.1",
-            "[::1]",
-            "10.1.2.3",
-            "172.16.0.1",
-            "172.31.9.9",
-            "192.168.1.20",
-            "100.64.0.1",
-            "100.127.255.255",
-            "mac.local",
-            "my-mac.local.",
-            "[fd12::1]",
-            "fc00::2",
-        ] {
-            assert!(private_host(host), "{host} is private");
-        }
-        for host in [
-            "core.example.com",
-            "8.8.8.8",
-            "172.32.0.1",
-            "100.128.0.1",
-            "192.169.0.1",
-            "[2001:db8::1]",
-            ".local",
-            "local",
-            "a..local",
-            "999.1.1.1",
-        ] {
-            assert!(!private_host(host), "{host} is public");
-        }
     }
 
     #[test]

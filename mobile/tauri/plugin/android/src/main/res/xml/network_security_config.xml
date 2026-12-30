@@ -1,9 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- The paired machine is reached over plain http on the local network (gate G1): its address is a LAN address, which no
-     certificate can name, and a pairing code carries whatever address the machine has. Android's network security config
-     says which host names may use cleartext, and cannot say "private ranges only", so this is for every destination;
-     what keeps the app off public http is the page's own reach policy (it refuses a public address over http) and that
-     the page is the app's own bundled one. The app's pages load from the app, never from the network. -->
+<!-- No plain http to anywhere: the paired machine is reached by the app itself, over TLS that checks its key
+     (shared/core/src/platform/net.rs), and a request of the page's that went another way must fail, not leak. The names
+     below are the app's own page and its bridge, which wry answers inside the app and no network ever sees. -->
 <network-security-config>
-    <base-config cleartextTrafficPermitted="true" />
+    <base-config cleartextTrafficPermitted="false" />
+    <domain-config cleartextTrafficPermitted="true">
+        <domain includeSubdomains="false">tauri.localhost</domain>
+        <domain includeSubdomains="false">ipc.localhost</domain>
+    </domain-config>
 </network-security-config>

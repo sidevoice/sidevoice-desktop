@@ -21,6 +21,8 @@
     "barcode-scanner:allow-scan",
     "sidevoice-shared-tauri:allow-call-link-close",
     "sidevoice-shared-tauri:allow-call-link-forget",
+    "sidevoice-shared-tauri:allow-machine-request",
+    "sidevoice-shared-tauri:allow-machine-cancel",
     "sidevoice-shared-tauri:allow-call-link-open",
     "sidevoice-shared-tauri:allow-call-link-send",
     "sidevoice-shared-tauri:allow-call-link-since",

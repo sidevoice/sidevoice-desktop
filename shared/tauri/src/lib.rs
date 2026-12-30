@@ -1,5 +1,5 @@
 //! The commands every Sidevoice app shares, as one Tauri plugin over sidevoice-shared's application host
-//! (`AppHost`): the voice call's (`voice_*`), the call link's (`call_link_*`) and the engine's (`engine_*`). The page invokes them as
+//! (`AppHost`): the voice call's (`voice_*`), the call link's (`call_link_*`), the machine requests' (`machine_*`) and the engine's (`engine_*`). The page invokes them as
 //! `plugin:sidevoice-shared-tauri|<command>`, and an app grants each to a window with the permission
 //! `sidevoice-shared-tauri:allow-<command>` (ACL.md says which, to whom, with what arguments and what each tells the page).
 //!
@@ -20,6 +20,7 @@ mod crash_reports;
 mod engine;
 pub mod headset;
 pub mod js;
+mod machines;
 pub mod messages;
 mod microphone;
 mod observers;
@@ -101,6 +102,8 @@ pub fn init<R: Runtime>(
             call_link::call_link_close,
             call_link::call_link_since,
             call_link::call_link_forget,
+            machines::machine_request,
+            machines::machine_cancel,
             microphone::microphone,
             crash_reports::crash_reports,
             observers::bridge_level,
@@ -176,6 +179,7 @@ mod tests {
             lf(include_str!("engine.rs")),
             lf(include_str!("voice.rs")),
             lf(include_str!("call_link.rs")),
+            lf(include_str!("machines.rs")),
             lf(include_str!("microphone.rs")),
             lf(include_str!("crash_reports.rs")),
             lf(include_str!("observers.rs")),
