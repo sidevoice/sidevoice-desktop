@@ -1,0 +1,51 @@
+== baseline (Pro Max, cold landscape left, then portrait, then left)
+orient=3 prefersHidden=0 isStatusBarHidden=0 statusBarFrame=0,0 956x0 | safeArea window[t62 l0 b34 r0]
+  orient=3 prefersHidden=0 isStatusBarHidden=0 statusBarFrame=0,0 956x0 | safeArea window[t62 l0 b34 r0]
+  orient=1 prefersHidden=0 isStatusBarHidden=0 statusBarFrame=0,0 440x54 | safeArea window[t62 l0 b34 r0]
+  orient=3 prefersHidden=0 isStatusBarHidden=0 statusBarFrame=0,0 956x0 | safeArea window[t62 l0 b34 r0]
+== hidden-default (Pro Max, cold landscape left, then portrait, then left)
+orient=3 prefersHidden=1 isStatusBarHidden=1 statusBarFrame=0,0 0x0 | safeArea window[t62 l0 b34 r0]
+  orient=3 prefersHidden=1 isStatusBarHidden=1 statusBarFrame=0,0 0x0 | safeArea window[t62 l0 b34 r0]
+  orient=1 prefersHidden=0 isStatusBarHidden=0 statusBarFrame=0,0 440x54 | safeArea window[t62 l0 b34 r0]
+  orient=3 prefersHidden=1 isStatusBarHidden=1 statusBarFrame=0,0 0x0 | safeArea window[t62 l0 b34 r0]
+== hidden-yes (Pro Max, cold landscape left, then portrait, then left)
+orient=3 prefersHidden=1 isStatusBarHidden=1 statusBarFrame=0,0 0x0 | safeArea window[t62 l0 b34 r0]
+  orient=3 prefersHidden=1 isStatusBarHidden=1 statusBarFrame=0,0 0x0 | safeArea window[t62 l0 b34 r0]
+  orient=1 prefersHidden=1 isStatusBarHidden=1 statusBarFrame=0,0 0x0 | safeArea window[t62 l0 b34 r0]
+  orient=3 prefersHidden=1 isStatusBarHidden=1 statusBarFrame=0,0 0x0 | safeArea window[t62 l0 b34 r0]
+== no-setscreen (Pro Max, cold landscape left, then portrait, then left)
+orient=3 prefersHidden=0 isStatusBarHidden=0 statusBarFrame=0,0 956x0 | safeArea window[t62 l0 b34 r0]
+  orient=3 prefersHidden=0 isStatusBarHidden=0 statusBarFrame=0,0 956x0 | safeArea window[t62 l0 b34 r0]
+  orient=1 prefersHidden=0 isStatusBarHidden=0 statusBarFrame=0,0 440x54 | safeArea window[t62 l0 b34 r0]
+  orient=3 prefersHidden=0 isStatusBarHidden=0 statusBarFrame=0,0 956x0 | safeArea window[t62 l0 b34 r0]
+== no-reroot (Pro Max, cold landscape left, then portrait, then left)
+orient=3 prefersHidden=0 isStatusBarHidden=0 statusBarFrame=0,0 956x0 | safeArea window[t62 l0 b34 r0]
+  orient=3 prefersHidden=0 isStatusBarHidden=0 statusBarFrame=0,0 956x0 | safeArea window[t62 l0 b34 r0]
+  orient=1 prefersHidden=0 isStatusBarHidden=0 statusBarFrame=0,0 440x54 | safeArea window[t62 l0 b34 r0]
+  orient=3 prefersHidden=0 isStatusBarHidden=0 statusBarFrame=0,0 956x0 | safeArea window[t62 l0 b34 r0]
+== poke-statusbar (Pro Max, cold landscape left, then portrait, then left)
+orient=3 prefersHidden=0 isStatusBarHidden=0 statusBarFrame=0,0 956x0 | safeArea window[t62 l0 b34 r0]
+  orient=3 prefersHidden=0 isStatusBarHidden=0 statusBarFrame=0,0 956x0 | safeArea window[t62 l0 b34 r0] POKED
+  orient=1 prefersHidden=0 isStatusBarHidden=0 statusBarFrame=0,0 440x54 | safeArea window[t62 l0 b34 r0]
+  orient=3 prefersHidden=0 isStatusBarHidden=0 statusBarFrame=0,0 956x0 | safeArea window[t62 l0 b34 r0]
+== poke-layout (Pro Max, cold landscape left, then portrait, then left)
+orient=3 prefersHidden=0 isStatusBarHidden=0 statusBarFrame=0,0 956x0 | safeArea window[t62 l0 b34 r0]
+  orient=3 prefersHidden=0 isStatusBarHidden=0 statusBarFrame=0,0 956x0 | safeArea window[t62 l0 b34 r0] POKED
+  orient=1 prefersHidden=0 isStatusBarHidden=0 statusBarFrame=0,0 440x54 | safeArea window[t62 l0 b34 r0]
+  orient=3 prefersHidden=0 isStatusBarHidden=0 statusBarFrame=0,0 956x0 | safeArea window[t62 l0 b34 r0]
+== poke-hidden (Pro Max, cold landscape left, then portrait, then left)
+orient=3 prefersHidden=0 isStatusBarHidden=0 statusBarFrame=0,0 956x0 | safeArea window[t62 l0 b34 r0]
+  orient=3 prefersHidden=0 isStatusBarHidden=0 statusBarFrame=0,0 956x0 | safeArea window[t62 l0 b34 r0] POKED
+  orient=1 prefersHidden=0 isStatusBarHidden=0 statusBarFrame=0,0 440x54 | safeArea window[t62 l0 b34 r0]
+  orient=3 prefersHidden=0 isStatusBarHidden=0 statusBarFrame=0,0 956x0 | safeArea window[t62 l0 b34 r0]
+== poke-reroot (Pro Max, cold landscape left, then portrait, then left)
+orient=3 prefersHidden=0 isStatusBarHidden=0 statusBarFrame=0,0 956x0 | safeArea window[t62 l0 b34 r0]
+  orient=3 prefersHidden=0 isStatusBarHidden=0 statusBarFrame=0,0 956x0 | safeArea window[t62 l0 b34 r0] POKED
+  orient=3 prefersHidden=0 isStatusBarHidden=1 statusBarFrame=0,0 0x0 | safeArea window[t0 l62 b20 r62]
+  orient=1 prefersHidden=0 isStatusBarHidden=0 statusBarFrame=0,0 440x54 | safeArea window[t62 l0 b34 r0]
+  orient=3 prefersHidden=0 isStatusBarHidden=1 statusBarFrame=0,0 0x0 | safeArea window[t0 l62 b20 r62]
+== poke-key (Pro Max, cold landscape left, then portrait, then left)
+orient=3 prefersHidden=0 isStatusBarHidden=0 statusBarFrame=0,0 956x0 | safeArea window[t62 l0 b34 r0]
+  orient=3 prefersHidden=0 isStatusBarHidden=0 statusBarFrame=0,0 956x0 | safeArea window[t62 l0 b34 r0] POKED
+  orient=1 prefersHidden=0 isStatusBarHidden=0 statusBarFrame=0,0 440x54 | safeArea window[t62 l0 b34 r0]
+  orient=3 prefersHidden=0 isStatusBarHidden=0 statusBarFrame=0,0 956x0 | safeArea window[t62 l0 b34 r0]

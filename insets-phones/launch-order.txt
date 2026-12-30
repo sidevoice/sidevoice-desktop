@@ -1,0 +1,6 @@
+TRACE 386.811 setRootViewController:TaoUIViewController window=TaoUIWindow scene=nil appState=2 frame=440x956 safeTop=0
+TRACE 386.812 makeKeyAndVisible window=TaoUIWindow scene=nil appState=2 frame=440x956 safeTop=0
+TRACE 386.889 UIApplicationDidFinishLaunchingNotification window=- scene=nil appState=2 frame=0x0 safeTop=0
+TRACE 386.913 UISceneWillConnectNotification window=- scene=nil appState=2 frame=0x0 safeTop=0
+TRACE 386.972 UISceneDidActivateNotification window=- scene=nil appState=1 frame=0x0 safeTop=0
+TRACE 386.972 UIApplicationDidBecomeActiveNotification window=- scene=nil appState=0 frame=0x0 safeTop=0
