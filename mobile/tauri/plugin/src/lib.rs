@@ -13,7 +13,7 @@
 //!   app's own call; its views and buttons are Swift (mobile/tauri/apple), which the Rust side reaches by name.
 //! - **The screen** ([`keep_screen_on`], [`screen_locked`]): kept on while a model download runs, since the system suspends
 //!   the app, and the download, soon after the screen turns off; and whether it is locked, for the "only with the screen
-//!   off" thinking sound, which the app plays itself where it has a player ([`Thinking`]).
+//!   off" thinking sound, which the app plays itself where it has a player ([`load_cue`]).
 mod call_service;
 mod call_surface;
 mod cue;
@@ -33,8 +33,8 @@ pub use call_surface::{
     STILL_LIMIT, STILL_MAX_PX, URL_SCHEME,
 };
 pub use cue::{
-    cue_available, gain_db, interval_scale, load_cue, prepare_cue, reload_cue, sound_cue,
-    watch_screen_off, Due, Prepared, Thinking, When,
+    cue_available, gain_db, interval_scale, keep_cue, load_cue, prepare_cue, reload_cue, sound_cue,
+    watch_screen_off, Prepared,
 };
 pub use screen::{keep_screen_on, screen_locked, ScreenError};
 

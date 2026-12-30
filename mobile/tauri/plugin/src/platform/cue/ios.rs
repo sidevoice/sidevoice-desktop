@@ -56,10 +56,8 @@ impl Os for Native {
         PLAYER.with_borrow(|player| {
             // SAFETY: a live player, on the main thread that made it.
             match player {
+                Some(_) if on && !Self::plays() => return Err("cue-stopped".into()),
                 Some(player) if on => unsafe {
-                    if !player.isPlaying() {
-                        return Err("cue-stopped".into());
-                    }
                     player.setCurrentTime(0.0);
                     player.setVolume(1.0);
                 },
@@ -68,6 +66,15 @@ impl Os for Native {
                 None => {}
             }
             Ok(())
+        })
+    }
+
+    fn plays() -> bool {
+        // SAFETY: `isPlaying` on a live player, on the main thread that made it.
+        PLAYER.with_borrow(|player| {
+            player
+                .as_ref()
+                .is_some_and(|player| unsafe { player.isPlaying() })
         })
     }
 

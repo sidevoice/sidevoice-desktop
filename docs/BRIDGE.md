@@ -451,24 +451,26 @@ interface CueBridge {
   session. The sound is read and decoded on a thread of its own, neither the main thread nor the call's; a sound of no samples or
   longer than 15 s, or a silence past 36 s in its manifest, is refused, which bounds what the loop holds (about 7 MB with the
   longest gaps). Another rule while the sound is heard goes on with the new loop.
-- **When it is heard** is the app's to decide, with the page running or frozen (`Thinking` in `mobile/tauri/plugin/src/cue.rs`,
+- **When it is heard** is the app's to decide, with the page running or frozen (`Thinking` in `shared/core/src/thinking.rs`,
   `Room::settle_cue` in `mobile/tauri/src/call.rs`): in a held call whose audio is open, once the agent has worked for 3 s, as the
   room says it over the call link the app keeps (the `voice-conversation` of the conversation the call is on; "The call link"),
   while nobody is heard (the person's turn, the agent aloud), the system has not taken the audio, the link is open, and, with
-  `screen-off`, the screen is off.
+  `screen-off`, the screen is off. An agent whose harness never says whether it works (one the
+  connector reaches only through the HTTP endpoint it names) has no thinking sound here.
 - **The screen off** is the phone's lock as iOS tells it: the protected data going and coming back, and read again as the app
   becomes active. So it comes some seconds after the lock, and only with a passcode (below, "The screen"). One line of the app's
   setup says that this is the signal (`watch_screen_off`, `mobile/tauri/src/lib.rs`).
 - **The player is loaded ahead**: from the moment the rule and an open call allow it, the loop plays silent, and being heard is its
   volume. The call begins with the app in front, so the player never has to begin in the background, where the system may
   refuse one. After an interruption and after a reset of the media services, which stop it, it is made anew; one found stopped
-  when it is to be heard, too.
+  when it is to be heard, or as the phone is unlocked or the app comes to the front, too. It is stopped before the audio session
+  is given back.
 - The app's command `cue` (`action`: `available`, or `rule` with `when`, `sound`, `gainDb` and `intervalScale`) is granted to the
   app's window alone. The player runs on the main thread. An unknown `when`, a `gainDb` that is not a number, are refused
   (`bad_request`). A sound the web does not have, a player the system refuses, are logged and play nothing: the sound is never
   worth a call's failing.
 - **In the app's log** (target `cue`): the rule, each word of the room's on the agent's work, each reading of the screen, the sound
-  beginning and ending, and what the player answered to each (`load`, `sound`, `silence`, `reload`, `unload`).
+  beginning and ending, and what the player answered to each (`load`, `sound`, `silence`, `reload`, `keep`, `unload`).
 - **Android** offers none yet. It needs a player and the screen's changes from the system (`ACTION_SCREEN_OFF`,
   `ACTION_USER_PRESENT`); what decides is common code.
 

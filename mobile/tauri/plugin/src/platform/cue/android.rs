@@ -21,5 +21,9 @@ impl Os for Native {
         Err("cue-unavailable".into())
     }
 
+    fn plays() -> bool {
+        false
+    }
+
     fn unload() {}
 }

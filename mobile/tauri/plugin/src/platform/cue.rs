@@ -13,6 +13,8 @@ trait Os {
     fn load(wav: &[u8]) -> Result<(), String>;
     /// The loop is heard from its beginning, which is refused when it does not play, or is silent. Call on the main thread.
     fn sound(on: bool) -> Result<(), String>;
+    /// Whether the loop plays, heard or silent. Call on the main thread.
+    fn plays() -> bool;
     /// Stops it; nothing when none plays. Call on the main thread.
     fn unload();
 }
@@ -31,6 +33,10 @@ pub fn load(wav: &[u8]) -> Result<(), String> {
 
 pub fn sound(on: bool) -> Result<(), String> {
     Native::sound(on)
+}
+
+pub fn plays() -> bool {
+    Native::plays()
 }
 
 pub fn unload() {

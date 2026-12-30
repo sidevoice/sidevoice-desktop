@@ -730,7 +730,7 @@ its reason and the route before), interruption (with its type, `shouldResume` an
 services, and move of the output volume (the volume keys), and every switch of the session's mode (`the audio session's mode was switched`, with `from`, `to` and `reason`). sidevoice-voice exposes no gain of its playback to log.
 The unified log has only the refusals (`warn`); read the app's file for the rest.
 
-**The page's own sounds.** The thinking sound's try in Settings (`previewThinkingSound`) and the recording's playback are
+**The page's own sounds.** The thinking sound's try in Settings (`playThinkingSound`) and the recording's playback are
 the web view's (Web Audio, an `<audio>` element), not the voice's: WebKit plays them through its own audio session, in its
 processes, and it is not documented to follow the app's. The `audio` log tells: if the app's session changes when one of
 them plays (a route change with reason `categoryChange`, another category), WebKit drives the app's session. The voice's

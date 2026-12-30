@@ -274,8 +274,9 @@ fn cue(
     interval_scale: Option<f64>,
 ) -> Result<bool, serde_json::Value> {
     use sidevoice_mobile_plugin::{
-        cue_available, gain_db as offset, interval_scale as frequency, prepare_cue, When,
+        cue_available, gain_db as offset, interval_scale as frequency, prepare_cue,
     };
+    use sidevoice_shared::thinking::When;
     // Every refusal goes to the app's log at warn: the page says it only in its own console.
     let refusal = |why: &str| {
         tracing::warn!(target: "cue", reason = why, "a request about the thinking sound was refused");
@@ -649,7 +650,8 @@ fn run_app() {
             // The page draws while the app is active (Control Center, Siri and alerts resign it without leaving the foreground).
             platform::app_activity::observe(&handle);
             // What "only with the screen off" follows: the phone's lock. This is the one place that says so: to follow the app
-            // leaving the front instead, call `screen_off(!shown)` in `platform::app_activity::set_page_shown` and not here.
+            // leaving the front instead, call `screen_off(!shown)` in `platform::app_activity::set_page_shown` and not here. That is
+            // whenever the app resigns active, so the sound would also play under Control Center, Siri or an alert.
             let screen_app = handle.clone();
             sidevoice_mobile_plugin::watch_screen_off(&handle, move |off| {
                 if let Some(room) = screen_app.try_state::<call::RoomCall>() {

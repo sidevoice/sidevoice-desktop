@@ -30,15 +30,16 @@ use crate::hold::{focus_signal, Effect, Hold, Signal, Source};
 use crate::platform::interruption::{self, Interruption};
 use crate::platform::{audio_session, loudspeaker};
 use sidevoice_mobile_plugin::{
-    call_replaces_media_controls, clear_stills, end_surface_now, forget_stills, load_cue,
+    call_replaces_media_controls, clear_stills, end_surface_now, forget_stills, keep_cue, load_cue,
     refresh_call_service, reload_cue, request_call_focus, save_still, sound_cue,
     start_call_service, stop_call_service, update_call_service, CallDetails, CallEvent,
-    CallSurface, Due, Prepared, StopReason, SurfaceAction, Thinking, When,
+    CallSurface, Prepared, StopReason, SurfaceAction,
 };
 use sidevoice_shared::app::{AppHost, CallActivity};
 use sidevoice_shared::call_link::RoomWord;
 use sidevoice_shared::rejoin::{Gone, Rejoin, Report};
 use sidevoice_shared::sidevoice_voice::{AudioSession, Session, SessionConfig, SessionMode};
+use sidevoice_shared::thinking::{Due, Thinking, When};
 use sidevoice_shared_tauri::platform::media_controls::{self, CallState};
 use tauri::{AppHandle, Manager};
 
@@ -93,6 +94,9 @@ const SYSTEM_AUDIO_LIMIT: Duration = Duration::from_secs(5);
 /// budget (`RELEASE_LIMIT`) is the voice host's.
 const QUIT_SURFACE_LIMIT: Duration = Duration::from_millis(1000);
 const QUIT_SERVICE_LIMIT: Duration = Duration::from_millis(1500);
+
+/// What the end of the last voice call's audio gives the thinking sound's player to stop, on the main thread.
+const CUE_STOP_LIMIT: Duration = Duration::from_millis(500);
 
 /// The phone's side of the host's voice calls: the audio session while any of them has audio open.
 #[derive(Default)]
@@ -317,6 +321,22 @@ impl PhoneCall {
         }
     }
 
+    /// Waits a moment for the thinking sound's player to stop, the calls' audio being over: a session that something still plays
+    /// in is not given back cleanly. Without the lock: the room's thread and the main one take it.
+    fn stop_cue(&self) {
+        let (done, stopped) = mpsc::channel::<()>();
+        self.tell_room(move |room| {
+            if room.cue.is_some() {
+                room.settle_cue();
+                room.on_player(move || drop(done));
+            }
+        });
+        // It ends as `done` is dropped, by the main thread or at once by a room with no sound to play.
+        if stopped.recv_timeout(CUE_STOP_LIMIT) == Err(mpsc::RecvTimeoutError::Timeout) {
+            tracing::warn!(target: "cue", "the thinking sound's player did not stop in time; the audio session may not be given back");
+        }
+    }
+
     /// The room's call is a call of the system's (`on`), or is not any more.
     fn system_call(&self, on: bool) {
         let mut audio = self.audio.lock().unwrap();
@@ -386,9 +406,10 @@ impl CallActivity for PhoneCall {
     /// The last voice call's audio has stopped: the session is given back, unless the system's call owns it (the system
     /// deactivates it when the call ends).
     fn ended(&self) {
+        self.audio.lock().unwrap().open = false;
+        self.stop_cue();
+        // No voice call starts meanwhile: the host tells of its start and end one at a time.
         let mut audio = self.audio.lock().unwrap();
-        audio.open = false;
-        self.tell_room(|_| {});
         if audio.system != SystemAudio::None {
             return;
         }
@@ -546,7 +567,7 @@ pub struct Room {
     rejoin_stopped: bool,
     /// The rejoin of this page was aborted (`abort_rejoin`): its reports of a call joined are not one until it reports none.
     rejoin_aborted: bool,
-    /// Whether the thinking sound is due (`sidevoice_mobile_plugin::Thinking`), decided here and never by the page, and the loop
+    /// Whether the thinking sound is due (`sidevoice_shared::thinking`), decided here and never by the page, and the loop
     /// of the person's sound, once prepared.
     thinking: Thinking,
     cue: Option<Arc<Prepared>>,
@@ -719,6 +740,10 @@ impl RoomCall {
         self.then(move |room| {
             tracing::info!(target: "cue", off, "the screen was read");
             room.thinking.screen_off = off;
+            // The phone was unlocked or the app came to the front: a player that stopped, or was refused, plays again now.
+            if !off && !room.thinking.held && room.cue_loaded.is_some() {
+                room.on_player(keep_cue);
+            }
         });
     }
 
