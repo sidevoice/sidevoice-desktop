@@ -18,7 +18,7 @@ let package = Package(
         .library(name: "CallActivityApp", targets: ["CallActivityApp"]),
     ],
     targets: [
-        .target(name: "CallActivity", resources: [.copy("Fonts/DMSans.ttf"), .copy("Fonts/OFL.txt")]),
+        .target(name: "CallActivity", resources: [.copy("Fonts/DMSans.ttf"), .copy("Fonts/OFL.txt"), .process("Icons.xcassets")]),
         .target(name: "CallActivityApp", dependencies: ["CallActivity"]),
         .testTarget(name: "CallActivityTests", dependencies: ["CallActivity"], resources: [.copy("Fixtures")]),
     ]

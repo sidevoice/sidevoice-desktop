@@ -2,7 +2,7 @@
 <!-- The call's notification, expanded: Sidevoice's own card (DecoratedCustomViewStyle: the system draws the header, this
      the rest). The Lock Screen card of the Live Activity design, in dp (HANDOVER §4 "Android", spec/GEOMETRY.md
      "androidExpanded"): the creature's tile, the conversation, model · machine and the state; the audio switch while
-     headphones are connected; the action the state offers on the state line (skip or cancel send); then mute, the other
+     headphones are connected; skip on the state line while the agent speaks; the person's pill, with its ×, in their turn; then mute, the other
      conversations and hang up. Filled by CallCardViews. -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools"
@@ -12,180 +12,246 @@
     android:clipToPadding="false"
     android:orientation="vertical">
 
-    <LinearLayout
+    <FrameLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:clipChildren="false"
-        android:clipToPadding="false"
-        android:orientation="horizontal">
-
-        <!-- The tile, drawn whole by CallCardArt (its glow, the creature standing out of it, the mute badge): 52 dp, 4 dp
-             down, 12 dp before the lines. The bitmap has 7 dp of room at each side and 10 above and below the tile, for
-             an accessory and the badge; the negative margins take that room back, so the row is as tall as the lines. -->
-        <ImageView
-            android:id="@+id/call_card_tile"
-            android:layout_width="66dp"
-            android:layout_height="72dp"
-            android:layout_marginStart="-7dp"
-            android:layout_marginTop="-10dp"
-            android:layout_marginEnd="5dp"
-            android:layout_marginBottom="-6dp"
-            android:importantForAccessibility="no"
-            android:scaleType="fitXY" />
+        android:clipToPadding="false">
 
         <LinearLayout
-            android:layout_width="0dp"
+            android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_weight="1"
-            android:orientation="vertical">
+            android:clipChildren="false"
+            android:clipToPadding="false"
+            android:orientation="horizontal"
+            android:paddingBottom="12dp">
 
-            <TextView
-                android:id="@+id/call_card_title"
-                android:layout_width="match_parent"
+            <!-- The tile, drawn whole by CallCardArt (its glow, the creature standing out of it, the mute badge): 52 dp, 4 dp
+                 down, 12 dp before the lines. The bitmap has 7 dp of room at each side and 10 above and below the tile, for
+                 an accessory and the badge; the negative margins take that room back, so the row is as tall as the lines. -->
+            <ImageView
+                android:id="@+id/call_card_tile"
+                android:layout_width="66dp"
+                android:layout_height="72dp"
+                android:layout_marginStart="-7dp"
+                android:layout_marginTop="-10dp"
+                android:layout_marginEnd="5dp"
+                android:layout_marginBottom="-6dp"
+                android:importantForAccessibility="no"
+                android:scaleType="fitXY" />
+
+            <LinearLayout
+                android:layout_width="0dp"
                 android:layout_height="wrap_content"
-                android:ellipsize="end"
-                android:fontFamily="@font/dm_sans_700"
-                android:includeFontPadding="false"
-                android:letterSpacing="-0.01"
-                android:lineHeight="23.5sp"
-                android:maxLines="1"
-                android:textColor="@color/call_card_text"
-                android:textSize="16sp" />
+                android:layout_weight="1"
+                android:orientation="vertical">
 
-            <TextView
-                android:id="@+id/call_card_sub"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:ellipsize="end"
-                android:fontFamily="@font/dm_sans_400"
-                android:includeFontPadding="false"
-                android:lineHeight="19sp"
-                android:maxLines="1"
-                android:textColor="@color/call_card_text_secondary"
-                android:textSize="13sp" />
-
-            <!-- The state line, 28 dp in every state so the card keeps its height: the state, and at its end the action
-                 the state offers (Saltar while the agent speaks, Cancelar envío during the person's turn, none
-                 otherwise), a 28 dp pill. The state gives way to it (an ellipsis), never the pill. -->
-            <RelativeLayout
-                android:layout_width="match_parent"
-                android:layout_height="28dp"
-                android:layout_marginTop="1dp">
-
-                <LinearLayout
-                    android:id="@+id/call_card_action"
-                    android:layout_width="wrap_content"
-                    android:layout_height="28dp"
-                    android:layout_alignParentEnd="true"
-                    android:layout_centerVertical="true"
-                    android:layout_marginStart="8dp"
-                    android:background="@drawable/call_card_action"
-                    android:gravity="center_vertical"
-                    android:orientation="horizontal"
-                    android:paddingStart="9dp"
-                    android:paddingEnd="11dp"
-                    android:visibility="gone">
-
-                    <ImageView
-                        android:id="@+id/call_card_action_icon"
-                        android:layout_width="13dp"
-                        android:layout_height="13dp"
-                        android:layout_marginEnd="5dp"
-                        android:importantForAccessibility="no" />
-
-                    <TextView
-                        android:id="@+id/call_card_action_label"
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:fontFamily="@font/dm_sans_650"
-                        android:includeFontPadding="false"
-                        android:maxLines="1"
-                        android:textColor="@color/call_card_text"
-                        android:textSize="13sp" />
-                </LinearLayout>
-
-                <LinearLayout
-                    android:layout_width="wrap_content"
+                <TextView
+                    android:id="@+id/call_card_title"
+                    android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_alignParentStart="true"
-                    android:layout_centerVertical="true"
-                    android:layout_toStartOf="@id/call_card_action"
-                    android:gravity="center_vertical"
-                    android:orientation="horizontal">
+                    android:ellipsize="end"
+                    android:fontFamily="@font/dm_sans_700"
+                    android:includeFontPadding="false"
+                    android:letterSpacing="-0.01"
+                    android:lineHeight="23.5sp"
+                    android:maxLines="1"
+                    android:textColor="@color/call_card_text"
+                    android:textSize="16sp" />
 
-                    <ImageView
-                        android:id="@+id/call_card_dot"
-                        android:layout_width="8dp"
-                        android:layout_height="8dp"
-                        android:layout_marginEnd="6dp"
-                        android:importantForAccessibility="no"
-                        android:src="@drawable/call_card_dot" />
+                <TextView
+                    android:id="@+id/call_card_sub"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:ellipsize="end"
+                    android:fontFamily="@font/dm_sans_400"
+                    android:includeFontPadding="false"
+                    android:lineHeight="19sp"
+                    android:maxLines="1"
+                    android:textColor="@color/call_card_text_secondary"
+                    android:textSize="13sp" />
 
-                    <TextView
-                        android:id="@+id/call_card_state"
+                <!-- The state line, 28 dp in every state so the card keeps its height: the state, and at its end, while the
+                     agent speaks, Saltar, a 28 dp pill the state gives way to. Empty in the person's turn: the pill, below. -->
+                <RelativeLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="28dp"
+                    android:layout_marginTop="1dp">
+
+                    <LinearLayout
+                        android:id="@+id/call_card_action"
+                        android:layout_width="wrap_content"
+                        android:layout_height="28dp"
+                        android:layout_alignParentEnd="true"
+                        android:layout_centerVertical="true"
+                        android:layout_marginStart="8dp"
+                        android:background="@drawable/call_card_action"
+                        android:gravity="center_vertical"
+                        android:orientation="horizontal"
+                        android:paddingStart="9dp"
+                        android:paddingEnd="11dp"
+                        android:visibility="gone">
+
+                        <ImageView
+                            android:id="@+id/call_card_action_icon"
+                            android:layout_width="13dp"
+                            android:layout_height="13dp"
+                            android:layout_marginEnd="5dp"
+                            android:importantForAccessibility="no"
+                            android:src="@drawable/ic_card_skip" />
+
+                        <TextView
+                            android:id="@+id/call_card_action_label"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:fontFamily="@font/dm_sans_650"
+                            android:includeFontPadding="false"
+                            android:maxLines="1"
+                            android:textColor="@color/call_card_text"
+                            android:textSize="13sp" />
+                    </LinearLayout>
+
+                    <LinearLayout
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:ellipsize="end"
-                        android:fontFamily="@font/dm_sans_650"
-                        android:includeFontPadding="false"
-                        android:lineHeight="20.5sp"
-                        android:maxLines="1"
-                        android:textSize="14sp" />
+                        android:layout_alignParentStart="true"
+                        android:layout_centerVertical="true"
+                        android:layout_toStartOf="@id/call_card_action"
+                        android:gravity="center_vertical"
+                        android:orientation="horizontal">
 
-                    <!-- While working: the time since the working phase began, " · 1:42" (no other state shows a time). The
-                         separator is a view of its own: a Chronometer's format applies only once it is on screen. -->
-                    <TextView
-                        android:id="@+id/call_card_since_dot"
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:layout_marginStart="4dp"
-                        android:fontFamily="@font/dm_sans_600"
-                        android:includeFontPadding="false"
-                        android:lineHeight="20.5sp"
-                        android:maxLines="1"
-                        android:text="·"
-                        android:textSize="14sp"
-                        android:visibility="gone"
-                        tools:ignore="HardcodedText" />
+                        <!-- The state's icon, and its word where it fits whole (CallCardViews). -->
+                        <ImageView
+                            android:id="@+id/call_card_state_icon"
+                            android:layout_width="22dp"
+                            android:layout_height="22dp"
+                            android:scaleType="fitCenter" />
 
-                    <Chronometer
-                        android:id="@+id/call_card_since"
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:layout_marginStart="4dp"
-                        android:fontFamily="@font/dm_sans_600"
-                        android:includeFontPadding="false"
-                        android:lineHeight="20.5sp"
-                        android:maxLines="1"
-                        android:textSize="14sp"
-                        android:visibility="gone" />
-                </LinearLayout>
-            </RelativeLayout>
+                        <TextView
+                            android:id="@+id/call_card_state"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginStart="6dp"
+                            android:ellipsize="end"
+                            android:fontFamily="@font/dm_sans_650"
+                            android:includeFontPadding="false"
+                            android:lineHeight="20.5sp"
+                            android:maxLines="1"
+                            android:textColor="@color/call_card_text"
+                            android:textSize="14sp" />
+
+                        <!-- While working: the time since the working phase began, " · 1:42" (no other state shows a time). The
+                             separator is a view of its own: a Chronometer's format applies only once it is on screen. -->
+                        <TextView
+                            android:id="@+id/call_card_since_dot"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginStart="4dp"
+                            android:fontFamily="@font/dm_sans_600"
+                            android:includeFontPadding="false"
+                            android:lineHeight="20.5sp"
+                            android:maxLines="1"
+                            android:text="·"
+                            android:textColor="@color/call_card_text_secondary"
+                            android:textSize="14sp"
+                            android:visibility="gone"
+                            tools:ignore="HardcodedText" />
+
+                        <Chronometer
+                            android:id="@+id/call_card_since"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginStart="4dp"
+                            android:fontFamily="@font/dm_sans_600"
+                            android:includeFontPadding="false"
+                            android:lineHeight="20.5sp"
+                            android:maxLines="1"
+                            android:textColor="@color/call_card_text_secondary"
+                            android:textSize="14sp"
+                            android:visibility="gone" />
+                    </LinearLayout>
+                </RelativeLayout>
+            </LinearLayout>
+
+            <!-- The audio switch: only while headphones are connected. A whole 30 dp circle at the top of the row (the row's
+                 container clips what stands above it). -->
+            <FrameLayout
+                android:id="@+id/call_card_route"
+                android:layout_width="30dp"
+                android:layout_height="30dp"
+                android:layout_marginStart="12dp"
+                android:background="@drawable/call_card_button"
+                android:visibility="gone">
+
+                <ImageView
+                    android:id="@+id/call_card_route_icon"
+                    android:layout_width="16dp"
+                    android:layout_height="16dp"
+                    android:layout_gravity="center"
+                    android:importantForAccessibility="no" />
+            </FrameLayout>
         </LinearLayout>
 
-        <!-- The audio switch: only while headphones are connected. A whole 30 dp circle at the top of the row (the row's
-             container clips what stands above it). -->
+        <!-- The person's turn as the app's pill, in the middle of the notification (CallCardViews.turn): over the state's row and
+             part of the 12 dp under it. The same size in its three states: the lines and the × while they speak and while it is
+             transcribed, the sent tick then. -->
         <FrameLayout
-            android:id="@+id/call_card_route"
-            android:layout_width="30dp"
-            android:layout_height="30dp"
-            android:layout_marginStart="12dp"
-            android:background="@drawable/call_card_button"
+            android:id="@+id/call_card_turn"
+            android:layout_width="match_parent"
+            android:layout_height="48dp"
+            android:layout_gravity="bottom"
             android:visibility="gone">
 
-            <ImageView
-                android:id="@+id/call_card_route_icon"
-                android:layout_width="16dp"
-                android:layout_height="16dp"
-                android:layout_gravity="center"
-                android:importantForAccessibility="no" />
+            <FrameLayout
+                android:layout_width="93dp"
+                android:layout_height="48dp"
+                android:layout_gravity="center_horizontal">
+
+                <FrameLayout
+                    android:id="@+id/call_card_pill"
+                    android:layout_width="79dp"
+                    android:layout_height="34dp"
+                    android:layout_gravity="center"
+                    android:layout_marginTop="2dp"
+                    android:background="@drawable/call_card_pill">
+
+                    <ImageView
+                        android:id="@+id/call_card_pill_lines"
+                        android:layout_width="23dp"
+                        android:layout_height="18dp"
+                        android:layout_gravity="center_vertical"
+                        android:layout_marginStart="15dp"
+                        android:scaleType="fitCenter" />
+
+                    <ImageView
+                        android:id="@+id/call_card_pill_cancel"
+                        android:layout_width="17dp"
+                        android:layout_height="17dp"
+                        android:layout_gravity="end|center_vertical"
+                        android:layout_marginEnd="12dp"
+                        android:importantForAccessibility="no"
+                        android:src="@drawable/ic_card_cancel_pill" />
+
+                    <ImageView
+                        android:id="@+id/call_card_pill_sent"
+                        android:layout_width="21dp"
+                        android:layout_height="21dp"
+                        android:layout_gravity="center" />
+                </FrameLayout>
+
+                <!-- What the × answers to: the 48 dp a finger needs, out of the pill above, below and at its end. -->
+                <FrameLayout
+                    android:id="@+id/call_card_cancel"
+                    android:layout_width="48dp"
+                    android:layout_height="48dp"
+                    android:layout_gravity="end" />
+            </FrameLayout>
         </FrameLayout>
-    </LinearLayout>
+    </FrameLayout>
 
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="40dp"
-        android:layout_marginTop="12dp"
         android:clipChildren="false"
         android:clipToPadding="false"
         android:gravity="center_vertical"
@@ -294,7 +360,7 @@
                 android:layout_height="19dp"
                 android:layout_gravity="center"
                 android:importantForAccessibility="no"
-                android:src="@drawable/ic_card_hang_up_white" />
+                android:src="@drawable/ic_call_hang_up" />
         </FrameLayout>
     </LinearLayout>
 </LinearLayout>

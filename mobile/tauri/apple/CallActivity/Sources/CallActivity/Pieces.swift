@@ -91,7 +91,7 @@ struct CreatureTile: View {
                     .fill(
                         RadialGradient(
                             stops: [
-                                .init(color: tone.fill.opacity(0.34), location: 0),
+                                .init(color: tone.light.opacity(0.34), location: 0),
                                 .init(color: palette.tile, location: 0.72),
                             ],
                             center: UnitPoint(x: 0.5, y: 0.7),
@@ -134,8 +134,7 @@ struct MicBadge: View {
 
     var body: some View {
         Circle().fill(Ink.muted)
-            .overlay(Image(systemName: "mic.slash.fill").font(.system(size: glyph * 0.85, weight: .semibold))
-                .foregroundStyle(.white))
+            .overlay(AppIcon.micOff.image(glyph).foregroundStyle(.white))
             .frame(width: size, height: size)
             .background(Circle().fill(ring).padding(-ringWidth))
     }
@@ -241,226 +240,203 @@ enum CallLinks {
     static let conversations = URL(string: "sidevoice://conversations")!
 }
 
-/// The state's dot (8 pt, the tone's fill) and its line, in the tone's ink; while working, " · 1:42", a system timer
-/// since the working phase began (no other state shows a time).
+extension CallState.Phase {
+    /// How the card and the expanded island say the state (D-LA-STATE-ICONS): its icon and its word, or, in the person's turn and
+    /// while their words are sent, the app's pill with the icon alone, whose name is the word.
+    var named: Bool {
+        switch self {
+        case .idle, .working, .speaking, .holding, .offline: true
+        case .listening, .transcribing, .said: false
+        }
+    }
+}
+
+/// The state's icon and its word, in the text's ink; while working, then a system timer since the working phase began (no other
+/// state shows a time), but not on Always-On, where the system writes the time out in words, longer than its room. Where the word does not fit whole, the icon alone, named by it.
 @available(iOS 16.1, *)
 struct StateLine: View {
     var state: CallState
-    var dark: Bool
+    var palette: Palette
     var size: CGFloat
     var lineHeight: CGFloat
+    @Environment(\.isLuminanceReduced) private var reduced
 
     var body: some View {
-        let tone = Tone.of(state.phase, dark: dark)
-        HStack(spacing: 6) {
-            Circle().fill(tone.fill).frame(width: 8, height: 8)
-            label(tone)
-                .font(DMSans.font(size, 650))
-                .foregroundStyle(tone.ink)
-                .line(lineHeight)
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: 6) {
+                icon.accessibilityHidden(true)
+                HStack(spacing: 0) {
+                    Text(state.words.state)
+                        .font(DMSans.font(size, 650))
+                        .foregroundStyle(palette.text)
+                        .line(lineHeight)
+                    if since != nil {
+                        // The gallery's 6-pt gap: an en space (7.5 pt at 15, 7 at 14), the closest a run of text has.
+                        Text("\u{2002}· ")
+                            .font(DMSans.font(size, 600))
+                            .foregroundStyle(palette.text2)
+                            .line(lineHeight)
+                            .accessibilityHidden(true)
+                    }
+                    time
+                }
+                .accessibilityElement(children: .combine)
+            }
+            HStack(spacing: 6) {
+                icon.modifier(Named(name: state.name))
+                time
+            }
         }
     }
 
-    private func label(_ tone: Tone) -> Text {
-        let words = Text(state.words.state)
-        guard state.phase == .working, let since = state.workingSince else { return words }
-        // Tabular digits, so "0:42" keeps its width as it counts.
-        let time = (Text("· ") + Text(since, style: .timer)).monospacedDigit()
-        // The gallery's 6-pt gap: an en space (7.5 pt at 15, 7 at 14), the closest a run of text has.
-        return words + Text("\u{2002}") + time.font(DMSans.font(size, 600)).foregroundColor(tone.ink.opacity(0.85))
+    private var icon: some View { StateGlyph(phase: state.phase, dark: palette.dark, size: lineHeight) }
+
+    private var since: Date? { state.phase == .working && !reduced ? state.workingSince : nil }
+
+    /// The timer, in the room of its widest: in a Live Activity a timer asks for all the width there is, and the word would never
+    /// fit beside it. Tabular digits, so "0:42" keeps its width as it counts.
+    @ViewBuilder private var time: some View {
+        if let since {
+            Text("0:00:00").monospacedDigit().line(lineHeight).hidden()
+                .overlay(alignment: .leading) { Text(since, style: .timer).monospacedDigit().line(lineHeight) }
+                .font(DMSans.font(size, 600))
+                .foregroundStyle(palette.text2)
+        }
     }
 }
 
-/// The compact island's state glyph, 20 pt in the tone (none while idle), with its entrance (≤ 2 s, then still; never on
-/// Always-On; HANDOVER §5).
+/// The person's turn as the app draws it (sidevoice-web, TurnMark): five lines standing while they speak, lying as text while it
+/// is transcribed, and two of them the sent tick once it is sent. The same five strokes in the three, so a Live Activity's update
+/// turns one drawing into the next; a drawing without motion under Reduce Motion and on Always-On.
+@available(iOS 16.1, *)
+struct TurnLines: View {
+    var phase: CallState.Phase
+    var size: CGFloat
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.isLuminanceReduced) private var reduced
+
+    /// In the app's units: a 27 × 21 box.
+    static let box = CGSize(width: 27, height: 21)
+    private var unit: CGFloat { size / 25 }
+
+    /// A stroke: its middle, its length between its round ends, its angle, its thickness.
+    struct Stroke {
+        var x: CGFloat
+        var y: CGFloat
+        var length: CGFloat
+        var degrees: Double
+        var thickness: CGFloat = 3
+        var shown = true
+    }
+
+    static func stroke(_ index: Int, _ phase: CallState.Phase) -> Stroke {
+        let lying: [CGFloat] = [24, 18, 24, 21, 13]
+        let text = Stroke(x: 1.5 + lying[index] / 2, y: 1.5 + 4.5 * CGFloat(index), length: lying[index], degrees: 0)
+        switch phase {
+        case .listening:
+            // Turned back a quarter, so the five lie down as one block, the first on top; the other way they would cross.
+            return Stroke(x: 1.5 + 6 * CGFloat(index), y: 10.5, length: [11.1, 12.7, 13.5, 12.3, 10.6][index], degrees: -90)
+        case .said:
+            // The tick (Tabler's check, 24 a side): its long stroke and its short one.
+            switch index {
+            case 1: return Stroke(x: 16.625, y: 10.5, length: 14.73, degrees: -45, thickness: 2.08)
+            case 3: return Stroke(x: 8.81, y: 13.1, length: 7.37, degrees: 45, thickness: 2.08)
+            default: return Stroke(x: 13.5, y: 10.5, length: 0, degrees: 0, shown: false)
+            }
+        default:
+            return text
+        }
+    }
+
+    var body: some View {
+        ZStack {
+            ForEach(0..<5, id: \.self) { index in
+                let stroke = Self.stroke(index, phase)
+                Capsule()
+                    .frame(width: (stroke.length + stroke.thickness) * unit, height: stroke.thickness * unit)
+                    .rotationEffect(.degrees(stroke.degrees))
+                    .offset(x: (stroke.x - Self.box.width / 2) * unit, y: (stroke.y - Self.box.height / 2) * unit)
+                    .opacity(stroke.shown ? 1 : 0)
+            }
+        }
+        .frame(width: Self.box.width * unit, height: Self.box.height * unit)
+        .animation(reduceMotion || reduced ? nil : Self.turning, value: phase)
+    }
+
+    /// Within the 2 s a Live Activity's animation may last, and short enough for a turn that is taken up again at once.
+    static let turning = Animation.spring(response: 0.45, dampingFraction: 0.85)
+}
+
+/// The app's own icons (sidevoice-web, ui/icons: Tabler's drawings, MIT), copied into Icons.xcassets; the person's
+/// turn is `TurnLines`. No SF Symbol is any of them: SF's are filled, and there is none for a struck tray or a
+/// handset that ends a call.
+enum AppIcon: String {
+    case mic, micOff = "mic-off", hangUp = "hang-up", skip, cancel
+    case working = "state-working", speaking = "state-speaking", holding = "state-holding", offline = "state-offline"
+
+    /// The icon in a `size` box, in the foreground's colour. Decorative: named, it would be read by its file's name, so whatever
+    /// it stands for is named where it is drawn.
+    func image(_ size: CGFloat) -> some View {
+        Image(decorative: rawValue, bundle: .module)
+            .renderingMode(.template)
+            .resizable()
+            .frame(width: size, height: size)
+    }
+}
+
+/// The state's icon, the app's, in the state's colour, on every presentation. Still: only the person's turn moves, from one state
+/// into the next (`TurnLines`).
 @available(iOS 16.1, *)
 struct StateGlyph: View {
     var phase: CallState.Phase
+    var dark = true
     var size: CGFloat = 20
 
     var body: some View {
-        let tone = Tone.of(phase, dark: true)
         Group {
             switch phase {
-            case .idle:
-                EmptyView()
-            case .listening:
-                // The mic (scheme E): you are talking.
-                symbol("mic.fill", effect: .pulse)
-            case .transcribing:
-                // The bars, at full tone, breathing while the words are transcribed (operator, 2026-11-05).
-                GlyphBars(breathe: true).frame(width: size, height: size).foregroundStyle(Ink.voice(dark: true))
-            case .said:
-                GlyphBars().frame(width: size, height: size).foregroundStyle(Ink.voice(dark: true))
-            case .working:
-                symbol("ellipsis", effect: .bounce)
-            case .speaking:
-                symbol("speaker.wave.2.fill", effect: .pulse)
-            case .holding:
-                // A slashed tray (operator, 2026-11-05): SF Symbols has none, so the tray with a slash drawn over it.
-                TraySlash(size: size)
-                    .transition(.opacity.combined(with: .scale(scale: 0.6, anchor: .bottom)).animation(.easeOut(duration: 0.5)))
-            case .offline:
-                symbol("circle.slash", effect: .fade)
+            // The app's plain dot: resting has no icon there.
+            case .idle: Circle().frame(width: size * 0.5, height: size * 0.5).frame(height: size)
+            case .listening, .transcribing, .said: TurnLines(phase: phase, size: size)
+            case .working: AppIcon.working.image(size)
+            case .speaking: AppIcon.speaking.image(size)
+            case .holding: AppIcon.holding.image(size)
+            case .offline: AppIcon.offline.image(size)
             }
         }
-        .foregroundStyle(tone.ink)
-    }
-
-    enum Entrance { case bounce, pulse, fade }
-
-    private func symbol(_ name: String, effect: Entrance) -> some View {
-        SymbolEntrance(name: name, effect: effect, size: size)
+        .foregroundStyle(Tone.of(phase, dark: dark).icon)
     }
 }
 
-/// A symbol with its entrance: it plays once when the symbol appears (the dots bounce three times, the speaker's waves
-/// pulse, the pause and the slash fade and grow in). A `symbolEffect(value:)` on a symbol that exists only in its phase
-/// never sees the value change, so the entrance starts from the symbol's own appearance.
+/// A round button's face: `icon` on a circle of `size`.
 @available(iOS 16.1, *)
-struct SymbolEntrance: View {
-    var name: String
-    var effect: StateGlyph.Entrance
+struct RoundButtonFace<Icon: View>: View {
     var size: CGFloat
-    @State private var played = false
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @Environment(\.isLuminanceReduced) private var reduced
-
-    var body: some View {
-        let image = Image(systemName: name).font(.system(size: size * 0.8, weight: .bold))
-            .frame(width: size, height: size)
-        if reduceMotion || reduced {
-            image
-        } else if #available(iOS 17.0, *) {
-            switch effect {
-            case .bounce:
-                image.symbolEffect(.bounce.byLayer, options: .repeat(3), value: played).onAppear { played = true }
-            case .pulse:
-                image.symbolEffect(.pulse.byLayer, options: .repeat(1), value: played).onAppear { played = true }
-            case .fade:
-                // A transition, not a state: a snapshot that never runs `onAppear` still draws the glyph.
-                image.transition(.opacity.combined(with: .scale(scale: 0.6, anchor: .bottom)).animation(.easeOut(duration: 0.5)))
-            }
-        } else {
-            image
-        }
-    }
-}
-
-/// Your voice's bars in the compact island (five; a stand-in for the app's): 2.4 wide at x 2.5 / 6.6 / 10.7 / 14.8 / 18.9 of
-/// a 24 box, 7 / 12 / 16 / 11 / 7 tall, centred; still, since a Live Activity cannot follow the voice. They grow from
-/// their bottom when they appear; always at full tone.
-@available(iOS 16.1, *)
-struct GlyphBars: View {
-    /// Transcribing: the bars fade to 35 % and back, twice, as they appear. A Live Activity's animations end within about
-    /// 2 s, so this is the slow blink the operator asked for, as long as the system lets it last.
-    var breathe = false
-    @State private var appeared = false
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @Environment(\.isLuminanceReduced) private var reduced
-    static let heights: [CGFloat] = [7, 12, 16, 11, 7]
-
-    @ViewBuilder var body: some View {
-        if #available(iOS 17.0, *), breathe, !reduceMotion, !reduced {
-            bars
-                .keyframeAnimator(initialValue: 1.0, trigger: appeared) { content, opacity in
-                    content.opacity(opacity)
-                } keyframes: { _ in
-                    CubicKeyframe(0.35, duration: 0.5)
-                    CubicKeyframe(1, duration: 0.5)
-                    CubicKeyframe(0.35, duration: 0.5)
-                    CubicKeyframe(1, duration: 0.5)
-                }
-                .onAppear { appeared = true }
-        } else {
-            bars
-        }
-    }
-
-    private var bars: some View {
-        GeometryReader { box in
-            let scale = box.size.width / 24
-            ZStack(alignment: .topLeading) {
-                ForEach(0..<Self.heights.count, id: \.self) { index in
-                    let height = Self.heights[index]
-                    Capsule()
-                        .frame(width: 2.4 * scale, height: height * scale)
-                        .offset(x: (2.5 + 4.1 * CGFloat(index)) * scale, y: (12 - height / 2) * scale)
-                        // The bar's own bottom, in the frame it has before the offset moves it.
-                        .transition(reduceMotion || reduced ? .identity : .modifier(
-                            active: Stretch(y: 0.25, anchor: UnitPoint(x: 0.5, y: (12 + height / 2) / height)),
-                            identity: Stretch(y: 1, anchor: .center))
-                            .animation(.spring(response: 0.5, dampingFraction: 0.6).delay(0.08 * Double(index))))
-                }
-            }
-        }
-    }
-}
-
-/// A vertical-only stretch: the bars rise, their width stays.
-@available(iOS 16.1, *)
-struct Stretch: ViewModifier {
-    var y: CGFloat
-    var anchor: UnitPoint
-
-    func body(content: Content) -> some View {
-        content.scaleEffect(x: 1, y: y, anchor: anchor)
-    }
-}
-
-/// Can't receive: SF Symbols' `tray` with a slash from top left to bottom right, cut out of the tray with a gap on each
-/// side (the gallery's `traySlash`).
-@available(iOS 16.1, *)
-struct TraySlash: View {
-    var size: CGFloat
-
-    var body: some View {
-        let slash = Path { path in
-            path.move(to: CGPoint(x: size * 0.15, y: size * 0.1))
-            path.addLine(to: CGPoint(x: size * 0.85, y: size * 0.82))
-        }
-        ZStack {
-            Image(systemName: "tray")
-                .font(.system(size: size * 0.8, weight: .bold))
-                .frame(width: size, height: size)
-                .mask {
-                    ZStack {
-                        Rectangle()
-                        slash.stroke(style: StrokeStyle(lineWidth: size * 0.22, lineCap: .round)).blendMode(.destinationOut)
-                    }
-                    .compositingGroup()
-                }
-            slash.stroke(style: StrokeStyle(lineWidth: size * 0.09, lineCap: .round))
-        }
-        .frame(width: size, height: size)
-    }
-}
-
-/// A round button's face: `glyph` on a circle of `size`.
-@available(iOS 16.1, *)
-struct RoundButtonFace: View {
-    var symbol: String
-    var size: CGFloat
-    var glyph: CGFloat
     var fill: Color
     var ink: Color
+    @ViewBuilder var icon: () -> Icon
     @Environment(\.isLuminanceReduced) private var reduced
 
-    /// The skip button draws the app's own glyph (`SkipGlyph.symbol`); the others an SF Symbol.
-    @ViewBuilder private var face: some View {
-        if symbol == SkipGlyph.symbol {
-            SkipGlyph(size: glyph)
-        } else {
-            Image(systemName: symbol)
-                .font(.system(size: glyph * 0.85, weight: .semibold))
-        }
-    }
-
     var body: some View {
-        face
+        icon()
             .foregroundStyle(reduced && fill == Ink.hangUp ? Ink.hangUp : ink)
             .frame(width: size, height: size)
             .background(Circle().fill(reduced ? Color.clear : fill))
+    }
+}
+
+/// Where the audio goes: the app's speaker, or the headphones, which the app has no icon for (SF's).
+@available(iOS 16.1, *)
+struct RouteIcon: View {
+    var route: CallState.Route?
+    var size: CGFloat
+
+    var body: some View {
+        if route == .speaker {
+            AppIcon.speaking.image(size)
+        } else {
+            Image(systemName: "airpods").font(.system(size: size * 0.85, weight: .semibold))
+        }
     }
 }
 
@@ -614,41 +590,5 @@ extension CallStills {
             if once.first(reason.rawValue) { reason.report() }
         }
         return nil
-    }
-}
-
-// MARK: - Skip's glyph
-
-/// The skip icon of the app's call controls (sidevoice-web, `SkipIcon`: Lucide `skip-forward`, drawn on a 24 grid with a
-/// 1.8 stroke, round caps and joins): an outlined triangle and a bar. SF Symbols has no such glyph (`forward.fill` is two
-/// filled triangles), so the Live Activity draws the same lines.
-struct SkipGlyph: View {
-    /// What `RoundButtonFace` is given as its `symbol` to draw this glyph.
-    static let symbol = "sidevoice.skip"
-    /// The box, in points (the app's button draws it at 17 in the card, on a 40-pt button).
-    var size: CGFloat
-
-    var body: some View {
-        SkipShape()
-            .stroke(style: StrokeStyle(lineWidth: 1.8 / 24 * size, lineCap: .round, lineJoin: .round))
-            .frame(width: size, height: size)
-    }
-}
-
-/// Lucide `skip-forward`: `polygon 5 4 15 12 5 20` and `line 19 5 -> 19 19`, in a 24 × 24 box.
-struct SkipShape: Shape {
-    func path(in rect: CGRect) -> Path {
-        let unit = rect.width / 24
-        func point(_ x: CGFloat, _ y: CGFloat) -> CGPoint {
-            CGPoint(x: rect.minX + x * unit, y: rect.minY + y * unit)
-        }
-        var path = Path()
-        path.move(to: point(5, 4))
-        path.addLine(to: point(15, 12))
-        path.addLine(to: point(5, 20))
-        path.closeSubpath()
-        path.move(to: point(19, 5))
-        path.addLine(to: point(19, 19))
-        return path
     }
 }

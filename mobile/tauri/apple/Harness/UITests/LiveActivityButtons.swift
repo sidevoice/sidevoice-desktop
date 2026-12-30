@@ -55,10 +55,23 @@ final class LiveActivityButtons: XCTestCase {
         XCTAssertEqual(heard(app), ["hang-up"])
     }
 
+    /// The pill's ×: what it answers to is as large as a finger needs, larger than the pill (44, but for the frame's rounding).
+    func testLockScreenCancelSend() {
+        guard let app = call(Fixture.details("transcribing"), answers: ["cancel-send": Fixture.details("idle")]) else { return }
+        showLockScreen()
+        let cancel = control(es.cancelSend)
+        XCTAssertGreaterThanOrEqual(cancel.frame.height, 43.5, "\(cancel.frame)")
+        XCTAssertGreaterThanOrEqual(cancel.frame.width, 43.5, "\(cancel.frame)")
+        tap(es.cancelSend, in: .lock, sees: state(es.states["idle"]!), retry: true)
+        XCUIDevice.shared.press(.home)
+        settle(1)
+        XCTAssertEqual(heard(app), ["cancel-send"])
+    }
+
     func testLockScreenSkip() {
         guard let app = call(Fixture.details("speaking"), answers: ["skip": Fixture.details("listening")]) else { return }
         showLockScreen()
-        tap(es.skipName, in: .lock, sees: text(es.states["listening"]!))
+        tap(es.skipName, in: .lock, sees: state(es.states["listening"]!))
         XCUIDevice.shared.press(.home)
         settle(1)
         XCTAssertEqual(heard(app), ["skip"])
@@ -125,9 +138,10 @@ final class LiveActivityButtons: XCTestCase {
         springboard.buttons.matching(NSPredicate(format: "label == %@", label)).firstMatch
     }
 
-    /// A text of the activity that starts with `prefix` (a state's name, before its timer).
-    func text(_ prefix: String) -> XCUIElement {
-        springboard.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", prefix)).firstMatch
+    /// The activity's state, by its accessible name, which starts with `prefix` (a state's name, before its timer): its word, or
+    /// the person's pill, which is named by it.
+    func state(_ prefix: String) -> XCUIElement {
+        springboard.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH %@", prefix)).firstMatch
     }
 
     /// Taps the control labelled `label` in `place`, then asserts what the activity shows:

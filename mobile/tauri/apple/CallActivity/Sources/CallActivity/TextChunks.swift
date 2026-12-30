@@ -180,7 +180,7 @@ public struct TextPager {
         public var text: String?
         public var wake: Date?
         /// Your words are still being shown although the call's phase has moved on (the page clears them after 3 s, the
-        /// chunks take 2.5 s each): the caller draws them as your words.
+        /// chunks take 2.5 s each): the expanded island draws them as your words (`CallState.expanded`).
         public var held = false
     }
 

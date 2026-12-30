@@ -251,6 +251,47 @@ final class SaidHoldTests: XCTestCase {
         XCTAssertTrue(held.held)
     }
 
+    /// Once the page has cleared your words (3 s), the card, the compact and the minimal island say what the call is doing; the
+    /// expanded island goes on with your words, and no state is named for them.
+    func testHeldWordsStayOnlyInTheExpandedIsland() {
+        for phase in [CallState.Phase.idle, .working, .holding] {
+            var state = CallState()
+            state.phase = phase
+            state.words.state = "Trabajando"
+            XCTAssertEqual(state.expanded, state, "nothing held")
+            state.text = sentence("b")
+            XCTAssertEqual(state.phase, phase)
+            XCTAssertEqual(state.name, "Trabajando")
+            XCTAssertEqual(state.expanded.phase, .said)
+            XCTAssertEqual(state.expanded.text, sentence("b"))
+            XCTAssertEqual(state.expanded.name, "", "the tick is not named by the state under it")
+            XCTAssertEqual(state.stale.expanded.phase, .offline)
+        }
+        var speaking = CallState()
+        speaking.phase = .speaking
+        speaking.text = sentence("b")
+        XCTAssertEqual(speaking.expanded.phase, .speaking)
+    }
+
+    /// Where no mute button is (the compact, the minimal), the name says that the mic is off, in the page's language.
+    func testTheIslandsNameSaysTheMicIsOff() {
+        var state = CallState()
+        state.phase = .working
+        state.words.state = "Trabajando"
+        state.language = "es"
+        XCTAssertEqual(state.islandName, "Trabajando")
+        state.micOff = true
+        XCTAssertEqual(state.islandName, "Trabajando, Estás silenciado")
+        state.phase = .said
+        XCTAssertEqual(state.islandName, "Estás silenciado", "the tick has no word")
+        state.phase = .offline
+        XCTAssertEqual(state.islandName, "Trabajando", "offline wears no mic badge")
+        XCTAssertEqual(MutedWord.words.count, 11)
+        XCTAssertEqual(MutedWord.of("pt"), MutedWord.of("pt-BR"))
+        XCTAssertEqual(MutedWord.of("zh-Hans-ES"), "你已静音")
+        XCTAssertEqual(MutedWord.of("nl"), "You are muted")
+    }
+
     func testAnotherConversationReleasesTheHeldWords() {
         var pager = TextPager(chunker: chunker)
         _ = pager.page(kind: .said, text: said, heard: 0, scope: "a", now: t0)
