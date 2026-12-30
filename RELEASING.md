@@ -12,7 +12,8 @@ two apart.
 
 The mobile app lives in `mobile/` (plan: sidevoice/sidevoice-desktop#289) and has no release package yet: per
 sidevoice/sidevoice-desktop#320 the package is added at the first store submission. What is ready for it, so that adding
-the package needs no change to the desktop app's tags, releases or nightly:
+the package needs no change to the desktop app's tags, releases or nightly. Until then a person creates the mobile tag, and its
+build is `docs/MOBILE.md` → "Release":
 
 | | Desktop app (today) | Mobile app (once its package exists) |
 |---|---|---|
@@ -27,6 +28,9 @@ the package needs no change to the desktop app's tags, releases or nightly:
   `releases/latest/download/latest.json` (Updates, below): `latest` is one per repository. `xtask publish` therefore
   accepts only a desktop tag (`vX.Y.Z`, `-rc.N` allowed) and publishes nothing else, and a release of another product
   is never published as latest.
+- **Before adding the mobile package**, its nightlies need a version of their own: release-please leaves the released version
+  in the files until the next release, and Apple refuses a nightly that carries an approved version (docs/MOBILE.md →
+  "Versions and build numbers"). Its tag also starts no workflow (GitHub's own token made it): run the mobile workflows on the tag.
 - **Adding the mobile package** is two edits of `release-please-config.json`, made together:
   - a block next to the `.` one, with its own `extra-files` (its `tauri.conf.json`, its `Cargo.toml` files, its
     `Cargo.lock` entries):

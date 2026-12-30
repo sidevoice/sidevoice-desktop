@@ -178,6 +178,8 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           persist-credentials: false
+          # A release tag's build needs main's history: it is refused unless its commit is there.
+          fetch-depth: ${{ github.ref_type == 'tag' && '0' || '1' }}
       - name: Rust, as mobile/rust-toolchain.toml says (the toolchain and the four mobile targets)
         working-directory: mobile
         run: |
