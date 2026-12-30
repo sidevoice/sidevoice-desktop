@@ -43,6 +43,8 @@ tracing-subscriber = { version = "0.3.23", default-features = false, features = 
 # The camera that scans the pairing QR code (`host.codeScanner`, js/mobile-bridge.js): Tauri's official barcode scanner, CameraX
 # and ML Kit on Android, AVFoundation on iOS, with the camera permission it asks for itself (docs/MOBILE.md -> "Scanning the pairing code").
 tauri-plugin-barcode-scanner = "2.5.3"
+# The system's browser and settings, from Rust only: the opener plugin the app registers for sidevoice-shared-tauri's links and microphone.
+tauri-plugin-opener = "2"
 
 [target.'cfg(target_os = "ios")'.dependencies]
 # The unified log layer (src/platform/system_log/ios.rs): `warn` and `error` of our targets only, under sidevoice-shared's filter.

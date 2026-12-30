@@ -47,12 +47,13 @@ use sidevoice_desktop_core::settings::Settings;
 use sidevoice_desktop_core::shortcuts::Action;
 use sidevoice_desktop_core::{media, settings};
 use sidevoice_shared::app::{AppHost, Hooks, HostConfig, NoCallActivity, NoDownloadActivity, NoInputRoute};
+use sidevoice_shared_tauri::links;
 use sidevoice_shared_tauri::platform::media_controls::{self, CallState, MediaCommand};
 use sidevoice_shared_tauri::platform::origin::APP_ORIGIN;
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::{Arc, Mutex};
 use tauri::utils::config::BackgroundThrottlingPolicy;
-use tauri::webview::{PageLoadEvent, PermissionResponse};
+use tauri::webview::{NewWindowResponse, PageLoadEvent, PermissionResponse};
 use tauri::{AppHandle, Manager, State, Webview, WebviewUrl, WebviewWindow, WebviewWindowBuilder, WindowEvent};
 
 const ROOM_PREFIX: &str = "room-";
@@ -396,7 +397,7 @@ fn open_room(app: &AppHandle) -> tauri::Result<()> {
     *state.room_label.lock().unwrap() = Some(label.clone());
     reset_call_state(app);
 
-    let page_app = app.clone();
+    let (page_app, navigation_app, window_app) = (app.clone(), app.clone(), app.clone());
     // `host.build`, as xtask built this copy (build.rs).
     let version = app.package_info().version.to_string();
     let (commit, date) = (env!("SIDEVOICE_BUILD_COMMIT"), env!("SIDEVOICE_BUILD_DATE"));
@@ -437,8 +438,19 @@ fn open_room(app: &AppHandle) -> tauri::Result<()> {
     builder
         // A hidden window still carries the call: never suspend or throttle its page.
         .background_throttling(BackgroundThrottlingPolicy::Disabled)
-        // Only the app's own pages: the interface never navigates away (a link elsewhere goes nowhere).
-        .on_navigation(|url| media::navigation_allowed(url.scheme(), &settings::url_origin(url), APP_ORIGIN))
+        // Only the app's own pages: the interface never navigates away, nor opens a window. A link elsewhere opens in the
+        // system's browser (sidevoice-shared-tauri's links, which says which of the two callbacks each system uses).
+        .on_navigation(move |url| {
+            let allowed = media::navigation_allowed(url.scheme(), &settings::url_origin(url), APP_ORIGIN);
+            if !allowed {
+                links::open_outside(&navigation_app, url);
+            }
+            allowed
+        })
+        .on_new_window(move |url, _features| {
+            links::open_outside(&window_app, &url);
+            NewWindowResponse::Deny
+        })
         // No page captures anything: the app runs the voice call (`host.voice`, src/voice.rs) and owns the microphone.
         // wry grants every request when the app sets no handler; this one denies the microphone, the camera and the rest.
         .on_permission_request(|_webview, kind| {

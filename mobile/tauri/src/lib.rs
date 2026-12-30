@@ -83,7 +83,7 @@ use sidevoice_mobile_plugin::SurfaceAction;
 use sidevoice_shared::app::{AlwaysAdmit, AppHost, Hooks, HostConfig, Keychain};
 use sidevoice_shared_tauri::platform::media_controls::{self, CallState, MediaCommand};
 use sidevoice_shared_tauri::platform::origin::APP_ORIGIN;
-use sidevoice_shared_tauri::{Pages, Pairings};
+use sidevoice_shared_tauri::{links, Pages, Pairings};
 use tauri::{
     webview::{PageLoadEvent, PermissionResponse},
     AppHandle, Manager, Runtime, Url, Webview, WebviewUrl, WebviewWindowBuilder,
@@ -605,6 +605,9 @@ fn run_app() {
         // The camera that scans the pairing code (`host.codeScanner`): the page asks for its permission and a scan through
         // the plugin's own commands, which the window is granted one by one (capabilities/main.json).
         .plugin(tauri_plugin_barcode_scanner::init())
+        // The system's browser for a link outside the app, and the app's page of the system's settings: from Rust only. No
+        // window is granted its commands, and it puts no script in the page.
+        .plugin(tauri_plugin_opener::Builder::new().open_js_links_on_click(false).build())
         // The commands the apps share (`host.voice`, `host.engine`, `host.microphone`, `host.pairings`): who may call is
         // the app's one window, on its own page.
         .plugin(sidevoice_shared_tauri::init(the_page, pages))
@@ -701,7 +704,7 @@ fn run_app() {
             call::watch_interruptions(&handle, phone);
             // The page draws while the app is active (Control Center, Siri and alerts resign it without leaving the foreground).
             platform::app_activity::observe(&handle);
-            let page_app = handle.clone();
+            let (page_app, navigation_app) = (handle.clone(), handle.clone());
             WebviewWindowBuilder::new(app, WINDOW, WebviewUrl::App(BUNDLED_INTERFACE.into()))
                 // The page's console warnings and errors, uncaught errors and unhandled rejections, into the app's log (as
                 // the desktop's room): they stay in the app's file; the system log takes none of the page's.
@@ -722,8 +725,15 @@ fn run_app() {
                         .state()
                         .as_ref(),
                 ))
-                // Only the app's own pages: the interface never navigates away.
-                .on_navigation(|url| navigation_allowed(url, APP_ORIGIN))
+                // Only the app's own pages: the interface never navigates away. A link elsewhere opens in the system's
+                // browser; both systems ask here for a link that wants a new window too (sidevoice-shared-tauri's links).
+                .on_navigation(move |url| {
+                    let allowed = navigation_allowed(url, APP_ORIGIN);
+                    if !allowed {
+                        links::open_outside(&navigation_app, url);
+                    }
+                    allowed
+                })
                 // No page captures anything (the microphone, the camera, the screen): the app runs the call. The webview
                 // would grant every request when the app sets no handler.
                 .on_permission_request(|_webview, _kind| PermissionResponse::Deny)

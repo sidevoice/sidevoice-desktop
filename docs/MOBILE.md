@@ -14,7 +14,8 @@ of host is a crate, never a condition (AGENTS.md → "Host kind is a crate bound
 - **No page captures anything.** The permission handler denies every request (microphone, camera, screen): the webview
   would grant them all if the app set none. The app owns the microphone and the speaker, as the desktop app does; the one
   camera is the app's scanner of the pairing code ("Scanning the pairing code" below), native, never the webview's.
-- **Only the app's own pages.** A navigation anywhere else goes nowhere (`navigation_allowed`).
+- **Only the app's own pages.** The window refuses a navigation anywhere else (`navigation_allowed`). An `https` link outside the
+  app opens in the system's browser instead, from Rust (`docs/BRIDGE.md` -> "Links outside the app"); any other goes nowhere.
 - **The system's back goes through the page's history.** The page keeps each level of Settings (the list, a section, a machine) as an
   entry in its history, so a back goes up a level there and, from the list, closes Settings; with no Settings open there is nothing
   behind the room, and the system's back leaves the app (Android) or does nothing (iOS). Android needs nothing from the app: wry's
