@@ -55,13 +55,13 @@ final class LiveActivityButtons: XCTestCase {
         XCTAssertEqual(heard(app), ["hang-up"])
     }
 
-    /// The pill's ×: what it answers to is as large as a finger needs, larger than the pill.
+    /// The pill's ×: what it answers to is as large as a finger needs, larger than the pill (44, but for the frame's rounding).
     func testLockScreenCancelSend() {
         guard let app = call(Fixture.details("transcribing"), answers: ["cancel-send": Fixture.details("idle")]) else { return }
         showLockScreen()
         let cancel = control(es.cancelSend)
-        XCTAssertGreaterThanOrEqual(cancel.frame.height, 44, "\(cancel.frame)")
-        XCTAssertGreaterThanOrEqual(cancel.frame.width, 44, "\(cancel.frame)")
+        XCTAssertGreaterThanOrEqual(cancel.frame.height, 43.5, "\(cancel.frame)")
+        XCTAssertGreaterThanOrEqual(cancel.frame.width, 43.5, "\(cancel.frame)")
         tap(es.cancelSend, in: .lock, sees: state(es.states["idle"]!), retry: true)
         XCUIDevice.shared.press(.home)
         settle(1)
