@@ -460,7 +460,7 @@ public struct CompactTrailing: View {
             }
             StateGlyph(phase: state.phase)
         }
-        .modifier(Named(name: state.name))
+        .modifier(Named(name: state.islandName))
         .modifier(StillOnAlwaysOn(reduced: reduced))
         .environment(\.locale, state.locale)
     }
@@ -508,11 +508,11 @@ public struct MinimalFace: View {
                 MicBadge(size: 12, glyph: 8, ring: .black, ringWidth: 1.5).offset(x: 2.33, y: -2.33)
             }
         }
-        .modifier(Named(name: state.name))
+        .modifier(Named(name: state.islandName))
     }
 }
 
-/// One element for VoiceOver, named by the state's word; none while there is no word (the sent tick).
+/// One element for VoiceOver, named `name`; none while there is no word (the sent tick).
 @available(iOS 16.1, *)
 struct Named: ViewModifier {
     var name: String

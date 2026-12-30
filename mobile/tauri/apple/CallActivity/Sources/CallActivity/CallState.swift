@@ -100,6 +100,12 @@ public struct CallState: Codable, Hashable {
         phase == .said ? "" : words.state
     }
 
+    /// The compact and the minimal island's accessible name: the state's, and that the mic is off while its glyph says so. The
+    /// other presentations have the mute button, whose name says it.
+    public var islandName: String {
+        [name, mutedBadge ? MutedWord.of(language) : ""].filter { !$0.isEmpty }.joined(separator: ", ")
+    }
+
     /// What the expanded island draws, the only place your words show: they go on there until their last chunk has had its time
     /// (D-LA-SAID-PRECEDENCE; `TextPager.Page.held`), while everything else, once the page's 3 s of the tick are over, already
     /// says what the call is doing.
@@ -137,6 +143,23 @@ public struct CallState: Codable, Hashable {
     public var routeLabel: String {
         let name = route == .speaker ? words.speaker : routeName
         return words.route.replacingOccurrences(of: "{route}", with: name)
+    }
+}
+
+/// "You are muted", for the mic-off glyph where no button says it. The page does not send it with its words, so it is copied from
+/// its catalogue (sidevoice-web v0.41.1, `card.youAreMuted`).
+enum MutedWord {
+    static let words = [
+        "de": "Du bist stummgeschaltet", "en": "You are muted", "es": "Estás silenciado", "fr": "Votre micro est coupé",
+        "hi": "आप म्यूट हैं", "it": "Microfono silenziato", "ja": "ミュート中です", "ko": "음소거 중이에요",
+        "pl": "Mikrofon wyciszony", "pt-BR": "Seu microfone está silenciado", "zh-Hans": "你已静音",
+    ]
+
+    /// In `language` (BCP 47; empty: the device's), whatever its region; English for one the app does not speak.
+    static func of(_ language: String) -> String {
+        let tag = language.isEmpty ? Locale.preferredLanguages.first ?? "en" : language
+        let base = { (tag: String) in tag.split(separator: "-").first.map { $0.lowercased() } }
+        return words[tag] ?? words.first { base($0.key) == base(tag) }?.value ?? words["en"]!
     }
 }
 

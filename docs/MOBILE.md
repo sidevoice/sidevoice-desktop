@@ -418,7 +418,8 @@ but not on Always-On, where iOS writes it out in words. The person's turn and
 their words just sent: the icon alone, in the app's pill, in the middle of the card: the lines and the × that cancels while they
 speak and while it is transcribed, then the sent tick (the page has no word for it, so a screen reader reads nothing there). The
 pill is the same size and in the same place in the three, and the card keeps one height in every state. The × answers to 44 pt
-(48 dp on Android), more than the pill shows. The compact and minimal island: the icon alone, always, named by the word. In the expanded island the
+(48 dp on Android), more than the pill shows. The compact and minimal island: the icon alone, always, named by the word, and by
+`card.youAreMuted` while the mic is off (copied from sidevoice-web's catalogue: the page does not send it). In the expanded island the
 pill is under the camera row, and speaking's word is beside the camera.
 
 On iOS the pill is one view in its three states, and an update turns one drawing into the next (`TurnLines`: the lines lie down,

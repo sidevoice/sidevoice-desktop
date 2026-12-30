@@ -273,6 +273,25 @@ final class SaidHoldTests: XCTestCase {
         XCTAssertEqual(speaking.expanded.phase, .speaking)
     }
 
+    /// Where no mute button is (the compact, the minimal), the name says that the mic is off, in the page's language.
+    func testTheIslandsNameSaysTheMicIsOff() {
+        var state = CallState()
+        state.phase = .working
+        state.words.state = "Trabajando"
+        state.language = "es"
+        XCTAssertEqual(state.islandName, "Trabajando")
+        state.micOff = true
+        XCTAssertEqual(state.islandName, "Trabajando, Estás silenciado")
+        state.phase = .said
+        XCTAssertEqual(state.islandName, "Estás silenciado", "the tick has no word")
+        state.phase = .offline
+        XCTAssertEqual(state.islandName, "Trabajando", "offline wears no mic badge")
+        XCTAssertEqual(MutedWord.words.count, 11)
+        XCTAssertEqual(MutedWord.of("pt"), MutedWord.of("pt-BR"))
+        XCTAssertEqual(MutedWord.of("zh-Hans-ES"), "你已静音")
+        XCTAssertEqual(MutedWord.of("nl"), "You are muted")
+    }
+
     func testAnotherConversationReleasesTheHeldWords() {
         var pager = TextPager(chunker: chunker)
         _ = pager.page(kind: .said, text: said, heard: 0, scope: "a", now: t0)
