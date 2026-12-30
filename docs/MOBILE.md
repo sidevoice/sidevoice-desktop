@@ -457,7 +457,8 @@ its buttons need iOS 17 (before that it only shows the call).
   is in, never ahead of it; the controller wakes itself when the next is due. If a device ever has to cut a chunk it logs its length, never its words (category `text`).
   Your words outlast the page's 3 s: while the call is idle, working or can't receive, the app
   keeps them, by conversation, until their last chunk has had its time; listening, speaking, offline or another conversation
-  takes over at once. While your words show they are all the island shows, and the Lock Screen card has no state line:
+  takes over at once. While your words show they are all the island shows, and the Lock Screen card has no state line (with
+  the state as an icon, the app's sent tick):
   nothing of what the call does under them (D-LA-SAID-PRECEDENCE; the page sends no state line then, sidevoice-web#485).
   Each update moves the activity's
 

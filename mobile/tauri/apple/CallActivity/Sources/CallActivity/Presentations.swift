@@ -47,11 +47,11 @@ public struct LockCard: View {
                         }
                     }
                     // The state, and at its end the action it offers; 28 pt in every state, so the card keeps its height.
-                    // The state gives way (an ellipsis), never the action. Your words have no state line: nothing of what
-                    // the call does under them shows (D-LA-SAID-PRECEDENCE), and they are never on the Lock Screen
-                    // (D-LA-NO-TEXT-LOCKED).
+                    // The state gives way (an ellipsis), never the action. Your words just sent have no words for a state
+                    // line, only the app's sent tick as an icon: nothing of what the call does under them shows
+                    // (D-LA-SAID-PRECEDENCE), and they are never on the Lock Screen (D-LA-NO-TEXT-LOCKED).
                     HStack(spacing: 8) {
-                        if state.phase == .said {
+                        if StateDisplay.current == .words, state.phase == .said {
                             EmptyView()
                         } else if StateDisplay.current == .icon, state.personsTurn {
                             VoicePill(state: state, palette: palette, height: 28)

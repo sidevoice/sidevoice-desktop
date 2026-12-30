@@ -58,7 +58,7 @@ final class LiveActivityButtons: XCTestCase {
     func testLockScreenSkip() {
         guard let app = call(Fixture.details("speaking"), answers: ["skip": Fixture.details("listening")]) else { return }
         showLockScreen()
-        tap(es.skipName, in: .lock, sees: text(es.states["listening"]!))
+        tap(es.skipName, in: .lock, sees: state(es.states["listening"]!))
         XCUIDevice.shared.press(.home)
         settle(1)
         XCTAssertEqual(heard(app), ["skip"])
@@ -125,9 +125,10 @@ final class LiveActivityButtons: XCTestCase {
         springboard.buttons.matching(NSPredicate(format: "label == %@", label)).firstMatch
     }
 
-    /// A text of the activity that starts with `prefix` (a state's name, before its timer).
-    func text(_ prefix: String) -> XCUIElement {
-        springboard.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", prefix)).firstMatch
+    /// The activity's state, by its accessible name, which starts with `prefix` (a state's name, before its timer): the words
+    /// themselves, or the icon that stands for them (`StateDisplay`).
+    func state(_ prefix: String) -> XCUIElement {
+        springboard.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH %@", prefix)).firstMatch
     }
 
     /// Taps the control labelled `label` in `place`, then asserts what the activity shows:

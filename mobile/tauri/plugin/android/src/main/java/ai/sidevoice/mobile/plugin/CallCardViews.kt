@@ -158,10 +158,10 @@ internal class CallCardViews(
         return views
     }
 
-    /** The state, in words in [words] or as the app's icon for it in [icon], which TalkBack reads the words for; nothing while
-     *  the page says none (your words just sent). */
+    /** The state, in words in [words] or as the app's icon for it in [icon], which TalkBack reads the words for. While the page
+     *  says none (your words just sent) there are no words, and the icon is the app's sent tick, with nothing to read. */
     private fun state(views: RemoteViews, words: Int, icon: Int, tone: Tint, shown: Boolean) {
-        val stated = shown && card.words.state.isNotEmpty()
+        val stated = shown && (card.words.state.isNotEmpty() || (stateAsIcon && card.phase == CallCard.Phase.SAID))
         views.setTextViewText(words, card.words.state)
         views.setViewVisibility(words, if (stated && !stateAsIcon) View.VISIBLE else View.GONE)
         views.setViewVisibility(icon, if (stated && stateAsIcon) View.VISIBLE else View.GONE)
@@ -180,7 +180,7 @@ internal class CallCardViews(
     private fun icon(views: RemoteViews, id: Int, tone: Tint) {
         views.setImageViewResource(id, card.phase.icon)
         views.setInt(id, "setColorFilter", tone.icon)
-        views.setContentDescription(id, card.words.state)
+        views.setContentDescription(id, card.words.state.ifEmpty { null })
     }
 
     /** The mute button [button] with its glyph [icon]: the app's red while the mic is off, its full label as its accessible name. */

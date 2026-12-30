@@ -271,6 +271,8 @@ struct StateLine: View {
                 StateGlyph(phase: state.phase, dark: palette.dark, size: lineHeight)
                     .accessibilityElement(children: .ignore)
                     .accessibilityLabel(state.words.state)
+                    // Your words just sent: the page has no word for the tick, so there is nothing to read.
+                    .accessibilityHidden(state.words.state.isEmpty)
                 if let time {
                     time.font(DMSans.font(size, 600)).foregroundStyle(palette.text2).line(lineHeight)
                 }

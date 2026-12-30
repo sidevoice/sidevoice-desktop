@@ -55,7 +55,8 @@ internal data class CallCard(
                 SPEAKING -> R.drawable.ic_state_speaking
                 HOLDING -> R.drawable.ic_state_holding
                 OFFLINE -> R.drawable.ic_state_offline
-                IDLE, SAID -> R.drawable.ic_state_idle
+                SAID -> R.drawable.ic_state_said
+                IDLE -> R.drawable.ic_state_idle
             }
 
         /** The person's open turn, which the app shows as their pill. */
