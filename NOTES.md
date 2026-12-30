@@ -41,6 +41,7 @@ The iPhone images are full size. Landscape images were rewritten upright.
 - `final/`: the scene patch does not cure the window controls (2 bad of 67 small-window cold launches with it, 8 of 68
   without), and the last check of the build that ships. It supersedes what item 5 says about iPhone landscape: with web
   089c2983 nothing moves there.
+- `final/dark-mode/`: in dark appearance the area below the shortened page is black before and the page's colour after; see its NOTES.md.
 
 ## Files
 
