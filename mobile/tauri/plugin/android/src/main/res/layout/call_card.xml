@@ -117,14 +117,22 @@
                         android:id="@+id/call_card_dot"
                         android:layout_width="8dp"
                         android:layout_height="8dp"
-                        android:layout_marginEnd="6dp"
                         android:importantForAccessibility="no"
                         android:src="@drawable/call_card_dot" />
+
+                    <!-- The state as its icon (CallCardViews.StateDisplay), in the dot's and the words' place, or in the dot's alone. -->
+                    <ImageView
+                        android:id="@+id/call_card_state_icon"
+                        android:layout_width="22dp"
+                        android:layout_height="22dp"
+                        android:scaleType="fitCenter"
+                        android:visibility="gone" />
 
                     <TextView
                         android:id="@+id/call_card_state"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
+                        android:layout_marginStart="6dp"
                         android:ellipsize="end"
                         android:fontFamily="@font/dm_sans_650"
                         android:includeFontPadding="false"
@@ -132,14 +140,6 @@
                         android:maxLines="1"
                         android:textColor="@color/call_card_text"
                         android:textSize="14sp" />
-
-                    <!-- The state as its icon (CallCardViews.STATE_AS_ICON), in the words' place. -->
-                    <ImageView
-                        android:id="@+id/call_card_state_icon"
-                        android:layout_width="22dp"
-                        android:layout_height="22dp"
-                        android:scaleType="fitCenter"
-                        android:visibility="gone" />
 
                     <!-- While working: the time since the working phase began, " · 1:42" (no other state shows a time). The
                          separator is a view of its own: a Chronometer's format applies only once it is on screen. -->
@@ -172,7 +172,7 @@
                         android:visibility="gone" />
                 </LinearLayout>
 
-                <!-- The person's turn as the app's pill (CallCardViews.STATE_AS_ICON): its icon, and the × that takes it back,
+                <!-- The person's turn as the app's pill (unless the state is said in words): its icon, and the × that takes it back,
                      which answers over the pill's whole end. -->
                 <LinearLayout
                     android:id="@+id/call_card_pill"

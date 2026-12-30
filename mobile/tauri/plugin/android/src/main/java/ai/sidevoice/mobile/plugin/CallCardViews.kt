@@ -34,8 +34,16 @@ internal class CallCardViews(
     private val intents: Intents,
     /** A still's image by its file (decoded once by the caller); null where it cannot be read. */
     private val stills: (CallCard.Still) -> Bitmap?,
-    private val stateAsIcon: Boolean = STATE_AS_ICON,
+    private val display: StateDisplay = STATE_DISPLAY,
 ) {
+    /** How the card says the state: in words, as its icon alone (TalkBack reads the words), or as its icon with the word beside it
+     *  where the icon alone is not clear (working, speaking). The ones not chosen go. */
+    enum class StateDisplay { WORDS, ICON, NAMED }
+
+    private val stateAsIcon = display != StateDisplay.WORDS
+    /** The state's icon has its word beside it. */
+    private val named = display == StateDisplay.NAMED && (card.phase == CallCard.Phase.WORKING || card.phase == CallCard.Phase.SPEAKING)
+
     /** Where the audio goes now ([output]), and its name ([name]: the headphones' own, or the word for the speaker or the earpiece). */
     data class Route(val output: Output, val name: String)
 
@@ -59,12 +67,13 @@ internal class CallCardViews(
     fun expanded(): RemoteViews {
         val views = RemoteViews(context.packageName, R.layout.call_card)
         val tone = tone()
+        val word = named && stateFits()
         views.setImageViewBitmap(R.id.call_card_tile, art.tile(card.still?.let(stills), card.still?.k ?: 1.0, tone.light, grey = card.phase == CallCard.Phase.OFFLINE, muted = card.muted && card.phase != CallCard.Phase.OFFLINE))
         views.setTextViewText(R.id.call_card_title, title())
         views.setTextViewText(R.id.call_card_sub, card.sub)
         views.setViewVisibility(R.id.call_card_sub, if (card.sub.isEmpty()) View.GONE else View.VISIBLE)
         val pill = stateAsIcon && card.phase.personsTurn
-        state(views, R.id.call_card_state, R.id.call_card_state_icon, tone, shown = !pill)
+        state(views, R.id.call_card_state, R.id.call_card_state_icon, tone, shown = !pill, word = word)
         views.setInt(R.id.call_card_dot, "setColorFilter", tone.light)
         views.setViewVisibility(R.id.call_card_dot, if (card.words.state.isNotEmpty() && !stateAsIcon) View.VISIBLE else View.GONE)
         views.setViewVisibility(R.id.call_card_pill, if (pill) View.VISIBLE else View.GONE)
@@ -73,7 +82,7 @@ internal class CallCardViews(
             // The system's timer since the working phase began, on the device's clock: " · 1:42".
             val since = SystemClock.elapsedRealtime() - (System.currentTimeMillis() - card.workingSince!!)
             views.setChronometer(R.id.call_card_since, since, null, true)
-            views.setViewVisibility(R.id.call_card_since_dot, if (stateAsIcon) View.GONE else View.VISIBLE)
+            views.setViewVisibility(R.id.call_card_since_dot, if (stateAsIcon && !word) View.GONE else View.VISIBLE)
             views.setViewVisibility(R.id.call_card_since, View.VISIBLE)
         } else {
             views.setChronometer(R.id.call_card_since, SystemClock.elapsedRealtime(), null, false)
@@ -145,13 +154,14 @@ internal class CallCardViews(
         return views
     }
 
-    /** The collapsed card: the face, "{title} · {state}", mute and hang up. */
+    /** The collapsed card: the face, "{title} · {state}", mute and hang up. The state's icon has its word only when the title
+     *  stays whole beside them. */
     fun collapsed(): RemoteViews {
         val views = RemoteViews(context.packageName, R.layout.call_card_collapsed)
         views.setImageViewBitmap(R.id.call_card_face, art.round(card.still?.let(stills)))
         // Only the title is cut (the layout's weight); the state always shows whole.
         views.setTextViewText(R.id.call_card_line, title())
-        state(views, R.id.call_card_line_state, R.id.call_card_line_state_icon, tone(), shown = true)
+        state(views, R.id.call_card_line_state, R.id.call_card_line_state_icon, tone(), shown = true, word = named && lineFits())
         views.setViewVisibility(R.id.call_card_line_dot, if (card.words.state.isNotEmpty() && !stateAsIcon) View.VISIBLE else View.GONE)
         mute(views, R.id.call_card_mute, R.id.call_card_mute_icon)
         hangUp(views)
@@ -159,13 +169,15 @@ internal class CallCardViews(
     }
 
     /** The state, in words in [words] or as the app's icon for it in [icon], which TalkBack reads the words for. While the page
-     *  says none (your words just sent) there are no words, and the icon is the app's sent tick, with nothing to read. */
-    private fun state(views: RemoteViews, words: Int, icon: Int, tone: Tint, shown: Boolean) {
+     *  says none (your words just sent) there are no words, and the icon is the app's sent tick, with nothing to read. [word]:
+     *  the icon with the words beside it, which TalkBack then reads once. */
+    private fun state(views: RemoteViews, words: Int, icon: Int, tone: Tint, shown: Boolean, word: Boolean) {
         val stated = shown && (card.words.state.isNotEmpty() || (stateAsIcon && card.phase == CallCard.Phase.SAID))
         views.setTextViewText(words, card.words.state)
-        views.setViewVisibility(words, if (stated && !stateAsIcon) View.VISIBLE else View.GONE)
+        views.setViewVisibility(words, if (stated && (!stateAsIcon || word)) View.VISIBLE else View.GONE)
         views.setViewVisibility(icon, if (stated && stateAsIcon) View.VISIBLE else View.GONE)
         icon(views, icon, tone)
+        if (word) views.setContentDescription(icon, null)
     }
 
     /** The person's turn as the app's pill: its icon, and the × that takes it back, whose room stays while it cannot be. */
@@ -196,12 +208,6 @@ internal class CallCardViews(
      * width ([rowWidth]), with the stack of [faces] faces and its count, and hang up beside it (call_card.xml).
      */
     private fun labelFits(faces: Int): Boolean {
-        val metrics = context.resources.displayMetrics
-        fun dp(value: Float) = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, value, metrics)
-        fun paint(font: Int, sp: Float) = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
-            typeface = ResourcesCompat.getFont(context, font)
-            textSize = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, sp, metrics)
-        }
         // The pill: 13 + glyph 17 + 6 + label + 16; the room's 8; hang up 56.
         val pill = dp(PILL_CHROME) + paint(R.font.dm_sans_650, 14f).measureText(muteLabel())
         val stack = if (faces == 0) 0f else {
@@ -209,6 +215,32 @@ internal class CallCardViews(
                 paint(R.font.dm_sans_650, 13f).measureText(card.count.toString())
         }
         return pill + dp(ROW_FIXED) + stack <= dp(rowWidth())
+    }
+
+    /** Whether the state's icon and its word, with the time or the skip beside them, fit whole in the expanded card's state line. */
+    private fun stateFits(): Boolean {
+        val beside = when {
+            card.timed -> {
+                val hour = System.currentTimeMillis() - card.workingSince!! >= 3_600_000
+                dp(SINCE_GAPS) + paint(R.font.dm_sans_600, 14f).measureText(if (hour) "·0:00:00" else "·00:00")
+            }
+            card.action == CallCard.Action.SKIP -> dp(ACTION_CHROME) + paint(R.font.dm_sans_650, 13f)
+                .measureText(card.words.skip.ifEmpty { context.getString(R.string.call_notification_skip) })
+            else -> 0f
+        }
+        val room = rowWidth() - TILE_ROOM - if (route != null) ROUTE_ROOM else 0f
+        return dp(STATE_ICON) + paint(R.font.dm_sans_650, 14f).measureText(card.words.state) + beside <= dp(room)
+    }
+
+    /** Whether the collapsed card's title, the state's icon and its word all fit whole in the line. */
+    private fun lineFits(): Boolean = paint(R.font.dm_sans_700, 14f).measureText(title()) + dp(LINE_ICON) +
+        paint(R.font.dm_sans_650, 14f).measureText(card.words.state) <= dp(rowWidth() - LINE_FIXED)
+
+    private fun dp(value: Float) = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, value, context.resources.displayMetrics)
+
+    private fun paint(font: Int, sp: Float) = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+        typeface = ResourcesCompat.getFont(context, font)
+        textSize = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, sp, context.resources.displayMetrics)
     }
 
     /**
@@ -248,14 +280,27 @@ internal class CallCardViews(
     private fun color(id: Int): Int = context.getColor(id)
 
     internal companion object {
-        /** The card says the state as its icon, not in words. The one switch between the two; the one not chosen goes. */
-        const val STATE_AS_ICON = false
+        /** The one switch between the ways to say the state. */
+        val STATE_DISPLAY = StateDisplay.WORDS
 
         private const val PILL_CHROME = 13f + 17f + 6f + 16f
         /** The gap after the mute (8), hang up (56). */
         private const val ROW_FIXED = 8f + 56f
         /** The count's gap (3) and the stack's gap before hang up (8). */
         private const val STACK_GAPS = 3 + 8
+        /** The state line's icon (22) and the word's gap (6). */
+        private const val STATE_ICON = 22f + 6f
+        /** The gaps around the time's dot (4 and 4). */
+        private const val SINCE_GAPS = 4f + 4f
+        /** The action pill around its label: its margin (8), 9 + glyph 13 + 5, and 11. */
+        private const val ACTION_CHROME = 8f + 9f + 13f + 5f + 11f
+        /** What the state line leaves to the tile (66 - 7 + 5) and to the audio switch (30 and its gap, 12). */
+        private const val TILE_ROOM = 64f
+        private const val ROUTE_ROOM = 42f
+        /** The collapsed line's icon: its gap (8), itself (18) and the word's gap (4). */
+        private const val LINE_ICON = 8f + 18f + 4f
+        /** What is beside the collapsed line: the face (24 and 8), mute and hang up (34 and 8 each), the system's expander (40). */
+        private const val LINE_FIXED = 32f + 84f + 40f
         private const val SHADE_MARGIN = 16
         private const val NOTIFICATION_WIDTH = 380
         private const val NOTIFICATION_PADDING = 16

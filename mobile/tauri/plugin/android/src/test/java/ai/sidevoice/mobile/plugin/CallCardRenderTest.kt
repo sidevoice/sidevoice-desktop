@@ -83,23 +83,48 @@ class CallCardRenderTest {
         assertTrue(out.listFiles()!!.isNotEmpty())
     }
 
-    /** The state in words and as its icon ([CallCardViews.STATE_AS_ICON]), every state, in Spanish and English, light and dark: what
-     *  the two versions of the card are compared by. */
+    /** The state in words, as its icon and as its icon with its word ([CallCardViews.StateDisplay]), every state, in Spanish and English, light and dark: what
+     *  the versions of the card are compared by. */
     @Test
     fun bothStateDisplays() {
         ApplicationProvider.getApplicationContext<Context>().applicationInfo.nonLocalizedLabel = "Sidevoice"
         for (night in listOf(false, true)) {
             RuntimeEnvironment.setQualifiers(if (night) "+night" else "+notnight")
             val appearance = if (night) "dark" else "light"
-            for ((version, icon) in listOf("words" to false, "icon" to true)) {
+            for ((version, display) in listOf("words" to CallCardViews.StateDisplay.WORDS, "icon" to CallCardViews.StateDisplay.ICON, "named" to CallCardViews.StateDisplay.NAMED)) {
                 for (phase in PHASES + CallCard.Phase.SAID) {
                     val card = card(phase, false)
-                    render(card, "$version-${phase.wire}-es-$appearance", headphones = true, stateAsIcon = icon)
-                    render(english(card), "$version-${phase.wire}-en-$appearance", headphones = true, stateAsIcon = icon)
+                    render(card, "$version-${phase.wire}-es-$appearance", headphones = true, display = display)
+                    render(english(card), "$version-${phase.wire}-en-$appearance", headphones = true, display = display)
                 }
-                render(card(CallCard.Phase.TRANSCRIBING, false).copy(canCancelSend = false), "$version-transcribing-no-cancel-$appearance", headphones = true, stateAsIcon = icon)
+                render(card(CallCard.Phase.TRANSCRIBING, false).copy(canCancelSend = false), "$version-transcribing-no-cancel-$appearance", headphones = true, display = display)
             }
         }
+    }
+
+    /** The icon with its word in every language of the app (the page's words: sidevoice-web, i18n/locales), and a title short
+     *  enough for the collapsed card to say the word too. */
+    @Test
+    fun namedIconsInEveryLanguage() {
+        ApplicationProvider.getApplicationContext<Context>().applicationInfo.nonLocalizedLabel = "Sidevoice"
+        RuntimeEnvironment.setQualifiers("+notnight")
+        val named = CallCardViews.StateDisplay.NAMED
+        for ((language, words) in LANGUAGES) {
+            val working = card(CallCard.Phase.WORKING, false).let { it.copy(workingSince = System.currentTimeMillis() - 4_000_000, words = it.words.copy(state = words[0])) }
+            val speaking = card(CallCard.Phase.SPEAKING, false).let { it.copy(words = it.words.copy(state = words[1], skip = words[2])) }
+            render(working, "named-all-working-$language", headphones = true, display = named)
+            render(speaking, "named-all-speaking-$language", headphones = true, display = named)
+        }
+        // The narrowest common phone (360 dp), with headphones and without.
+        RuntimeEnvironment.setQualifiers("+w360dp")
+        for (headphones in listOf(true, false)) {
+            val name = if (headphones) "headphones" else "no-headphones"
+            render(card(CallCard.Phase.WORKING, false), "named-narrow-working-$name", headphones, display = named, width = 328)
+            render(card(CallCard.Phase.SPEAKING, false), "named-narrow-speaking-$name", headphones, display = named, width = 328)
+        }
+        RuntimeEnvironment.setQualifiers("+w412dp")
+        render(card(CallCard.Phase.WORKING, false).copy(title = "Landing"), "named-short-working", headphones = true, display = named)
+        render(card(CallCard.Phase.SPEAKING, false).copy(title = "Landing"), "named-short-speaking", headphones = true, display = named)
     }
 
     private fun english(card: CallCard) = card.copy(
@@ -110,11 +135,11 @@ class CallCardRenderTest {
         ),
     )
 
-    private fun render(card: CallCard, name: String, headphones: Boolean, stateAsIcon: Boolean = CallCardViews.STATE_AS_ICON) {
+    private fun render(card: CallCard, name: String, headphones: Boolean, display: CallCardViews.StateDisplay = CallCardViews.STATE_DISPLAY, width: Int = 380) {
         val context: Context = ApplicationProvider.getApplicationContext()
         val route = if (headphones) CallCardViews.Route(CallCardViews.Output.HEADPHONES, name = "AirPods Pro") else null
         val intents = CallCardViews.Intents(null, null, null, null, null, null)
-        val views = CallCardViews(context, card, route, intents, { still -> stills[still.file] }, stateAsIcon)
+        val views = CallCardViews(context, card, route, intents, { still -> stills[still.file] }, display)
         val notification = NotificationCompat.Builder(context, "call-card")
             .setSmallIcon(R.drawable.ic_call_notification)
             .setShowWhen(false)
@@ -122,8 +147,8 @@ class CallCardRenderTest {
             .setCustomContentView(views.collapsed())
             .setCustomBigContentView(views.expanded())
             .build()
-        save(notification, "$name-expanded", collapsed = false)
-        save(notification, "$name-collapsed", collapsed = true)
+        save(notification, "$name-expanded", collapsed = false, width)
+        save(notification, "$name-collapsed", collapsed = true, width)
     }
 
     private fun publicVersion(): Notification {
@@ -135,8 +160,8 @@ class CallCardRenderTest {
             .build()
     }
 
-    /** The notification as the platform's template draws it, on the shade's colour, 380 dp wide (the design's width). */
-    private fun save(notification: Notification, name: String, collapsed: Boolean) {
+    /** The notification as the platform's template draws it, on the shade's colour, [dp] wide (the design's 380). */
+    private fun save(notification: Notification, name: String, collapsed: Boolean, dp: Int = 380) {
         val context: Context = ApplicationProvider.getApplicationContext()
         val builder = Notification.Builder.recoverBuilder(context, notification)
         val remote: RemoteViews = if (collapsed) builder.createContentView() else builder.createBigContentView()
@@ -144,7 +169,7 @@ class CallCardRenderTest {
         val view = remote.apply(context, parent)
         parent.addView(view)
         val density = context.resources.displayMetrics.density
-        val width = (380 * density).toInt()
+        val width = (dp * density).toInt()
         parent.measure(View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.AT_MOST))
         parent.layout(0, 0, parent.measuredWidth, parent.measuredHeight)
         val bitmap = Bitmap.createBitmap(parent.measuredWidth, parent.measuredHeight.coerceAtLeast(1), Bitmap.Config.ARGB_8888)
@@ -219,6 +244,14 @@ class CallCardRenderTest {
             CallCard.Phase.HOLDING to "Can't receive",
             CallCard.Phase.OFFLINE to "Offline",
             CallCard.Phase.SAID to "",
+        )
+        /** Working, speaking and skip. */
+        val LANGUAGES = mapOf(
+            "de" to listOf("Arbeitet", "Spricht", "Überspringen"), "fr" to listOf("Au travail", "Parle", "Passer"),
+            "hi" to listOf("काम कर रहा है", "बोल रहा है", "छोड़ें"), "it" to listOf("Al lavoro", "Sta parlando", "Salta"),
+            "ja" to listOf("作業中", "発話中", "スキップ"), "ko" to listOf("작업 중", "말하는 중", "건너뛰기"),
+            "pl" to listOf("Pracuje", "Mówi", "Pomiń"), "pt-BR" to listOf("Trabalhando", "Falando", "Pular"),
+            "zh-Hans" to listOf("工作中", "正在说话", "跳过"),
         )
         /** The design's notification panel: rgba(247, 242, 250, .94) and rgba(43, 41, 48, .94), opaque here. */
         val SHADE_LIGHT = Color.rgb(247, 242, 250)

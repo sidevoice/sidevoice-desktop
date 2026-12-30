@@ -117,6 +117,54 @@ final class RenderTests: XCTestCase {
         }
     }
 
+    /// The icon with its word (working, speaking) in every language of the app: the words the page sends (sidevoice-web,
+    /// i18n/locales). Nothing is cut on the Lock Screen card, beside Saltar or a long call's timer, down to the narrowest
+    /// iPhone's card.
+    func testNamedIconsFitInEveryLanguage() throws {
+        StateDisplay.current = .named
+        defer { StateDisplay.current = .words }
+        for (language, working, speaking, skip) in Self.languages {
+            for phase in [CallState.Phase.working, .speaking] {
+                var state = Self.sample(phase)
+                state.language = language
+                state.words.state = phase == .working ? working : speaking
+                state.words.skip = skip
+                try save(lock(state, dark: true), "lock-named-dark-\(phase.rawValue)-\(language)")
+                try save(lock(state, dark: false), "lock-named-light-\(phase.rawValue)-\(language)")
+                try save(lock(state, dark: true, width: 351), "lock-named-narrow-\(phase.rawValue)-\(language)")
+                try save(expanded(state), "expanded-named-\(phase.rawValue)-\(language)")
+                if phase == .working { state.workingSince = Date().addingTimeInterval(-4000) }
+                let line = try width(StateLine(state: state, palette: Palette(dark: true), size: 15, lineHeight: 22.05))
+                let action = try width(StateAction(state: state, fill: .black, ink: .white))
+                // The card's paddings (14 a side), the tile (64) and its gap (12), the state's gap to the action (8).
+                let room: CGFloat = 351 - 28 - 64 - 12 - 8
+                XCTAssertLessThanOrEqual(line + action, room, "\(language) \(phase.rawValue): cut on the narrowest card")
+            }
+        }
+        for phase in [CallState.Phase.working, .speaking] {
+            let state = Self.sample(phase)
+            try save(
+                lock(state, dark: true).grayscale(1).colorMultiply(Color(hex: 0xffc9a3)), "lock-named-tinted-\(phase.rawValue)-es")
+            try save(lock(Self.sample(phase, micOff: true), dark: false), "lock-named-light-mic-off-\(phase.rawValue)-es")
+            try save(
+                lock(state, dark: true).environment(\.isLuminanceReduced, true), "lock-named-always-on-\(phase.rawValue)-es")
+        }
+    }
+
+    /// Working, speaking and skip.
+    static let languages = [
+        ("es", "Trabajando", "Hablando", "Saltar"), ("en", "Working", "Speaking", "Skip"),
+        ("de", "Arbeitet", "Spricht", "Überspringen"), ("fr", "Au travail", "Parle", "Passer"),
+        ("hi", "काम कर रहा है", "बोल रहा है", "छोड़ें"), ("it", "Al lavoro", "Sta parlando", "Salta"),
+        ("ja", "作業中", "発話中", "スキップ"), ("ko", "작업 중", "말하는 중", "건너뛰기"),
+        ("pl", "Pracuje", "Mówi", "Pomiń"), ("pt-BR", "Trabalhando", "Falando", "Pular"),
+        ("zh-Hans", "工作中", "正在说话", "跳过"),
+    ]
+
+    func width(_ view: some View) throws -> CGFloat {
+        try ImageRenderer(content: view.fixedSize()).uiImage?.size.width ?? 0
+    }
+
     func testMicOff() throws {
         for phase in Self.phases {
             try sheet(Self.sample(phase, micOff: true), name: "\(phase.rawValue)-mic-off")
