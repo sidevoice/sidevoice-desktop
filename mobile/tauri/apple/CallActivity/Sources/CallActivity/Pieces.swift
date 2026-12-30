@@ -333,7 +333,8 @@ struct TurnLines: View {
         let text = Stroke(x: 1.5 + lying[index] / 2, y: 1.5 + 4.5 * CGFloat(index), length: lying[index], degrees: 0)
         switch phase {
         case .listening:
-            return Stroke(x: 1.5 + 6 * CGFloat(index), y: 10.5, length: [11.1, 12.7, 13.5, 12.3, 10.6][index], degrees: 90)
+            // Turned back a quarter, so the five lie down as one block, the first on top; the other way they would cross.
+            return Stroke(x: 1.5 + 6 * CGFloat(index), y: 10.5, length: [11.1, 12.7, 13.5, 12.3, 10.6][index], degrees: -90)
         case .said:
             // The tick (Tabler's check, 24 a side): its long stroke and its short one.
             switch index {

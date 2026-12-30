@@ -421,7 +421,7 @@ pill is the same size and in the same place in the three, and the card keeps one
 pill is under the camera row, and speaking's word is beside the camera.
 
 On iOS the pill is one view in its three states, and an update turns one drawing into the next (`TurnLines`: the lines lie down,
-stand up again, or two of them become the tick) in under half a second; still under Reduce Motion and on Always-On. Android has no
+stand up again, or two of them become the tick) in about half a second; still under Reduce Motion and on Always-On. Android has no
 such transition: a `DecoratedCustomViewStyle` notification puts the app's view into the system's template and forbids its reuse
 (`FLAG_REAPPLY_DISALLOWED`), so every update is a new view, with nothing to animate from.
 
