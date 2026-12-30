@@ -1,2 +1,2 @@
 device type com.apple.CoreSimulator.SimDeviceType.iPhone-18-Pro-Max, runtime com.apple.CoreSimulator.SimRuntime.iOS-27-3
-commit a55813cf; built with xcodebuild build-for-testing (generic iOS Simulator destination), tests run with simctl spawn xctest
+commit a55813cf, and for the files added or changed after it: 83a6e79c; built with xcodebuild build-for-testing (generic iOS Simulator destination), tests run with simctl spawn xctest
