@@ -51,10 +51,20 @@ of host is a crate, never a condition (AGENTS.md → "Host kind is a crate bound
   of `en.lproj` is the plist's.
 - **What the iOS app declares to Apple** (`mobile/tauri/PrivacyInfo.xcprivacy` and `mobile/tauri/Info.ios.plist`; the numbers below
   are the app as of the Tauri shell alone, and each later row that links more code re-reads them):
-  - *Tracking and collection: none.* `NSPrivacyTracking` is false, with no tracking domains, and no data type is
-    collected: the app has no server of its own, no analytics and no account, and the only place a pairing code or a
-    page's traffic goes is the person's own machine. When the app starts to send audio or text to a provider the person
-    chose (the first native call), whether that is collection to declare is a decision for the operator, in that row.
+  - *Tracking: none. Collection: crash reports and handled errors.* `NSPrivacyTracking` is false, with no tracking domains.
+    A build with a Sentry DSN (TestFlight, and the App Store after it) sends the app's crash reports and its handled errors
+    by default (docs/CRASH_REPORTS.md), and Sentry keeps them, which is what Apple calls
+    [collecting](https://developer.apple.com/app-store/app-privacy-details/). They are declared as *Crash Data* (the
+    panics, with their log tail) and *Other Diagnostic Data* (the handled errors), each for *App Functionality* (Apple lists
+    "minimize app crashes" there), not used to track and not linked to the person: there is no account, no name or contact is
+    sent, and the installation id is random, made by the app and replaced after a year. That holds only while nobody ties
+    the id to a person. The switch does not make this optional to declare: Apple's exception is for data the person opts in to.
+    App Privacy in App Store Connect has to say the same two types.
+  - *A provider the person chose* (their own key; audio to transcribe, a reply's text to speak) is not in the manifest. The
+    app sends it straight to the provider, we never receive it, and the provider is not a "third-party partner" as Apple
+    defines it ("external vendors whose code you've added to your app"): the client is our own code. Apple has no text on
+    this very case, so the answer is a reading of that definition. App Review Guideline 5.1.2(i) (disclosure and explicit
+    permission before personal data goes to a third party, "including with third-party AI") applies either way.
   - *Required-reason APIs: file timestamp only.* The executable imports `stat` and `fstat` (Rust's `std::fs`, which
     Tauri reads its bundled files and its data directory with), declared with reason `C617.1` (metadata of files in the
     app's own container). It calls nothing of the other categories: no system boot time (`mach_absolute_time`,
@@ -62,11 +72,29 @@ of host is a crate, never a condition (AGENTS.md → "Host kind is a crate bound
     keyboards. `cargo xtask mobile build ios` checks it on every build: the executable's strings are read for the names of
     those APIs, and a call the manifest gives no reason for fails the build, so a library that brings one in is caught
     where it lands.
-  - *Export compliance: no encryption beyond the system's.* `ITSAppUsesNonExemptEncryption` is false. What the app has is
-    the system's TLS (the web view's own network stack) and hashing (SHA-256: `sha2` in the Rust libraries, `crypto.subtle
-    .digest` and wasm in the web interface), none of which is encryption of the app's own. Native code that brings its own
-    TLS or cipher (a Rust TLS library, an AEAD) changes the answer to true, with Apple's annual self-classification
-    report; that is checked in the row that adds it.
+  - *Export compliance: standard TLS of the app's own; France is open.* Besides the system's TLS (the web view) and hashing,
+    the iOS build links rustls with aws-lc-rs: through `reqwest` (the engine's providers and downloads, the crash reports)
+    and `tokio-rustls` (the call's link, `shared/core/src/call_link.rs`). `cargo tree --locked -p sidevoice-mobile --target
+    aarch64-apple-ios -e normal -i aws-lc-rs` shows it.
+    - *Apple.* The key is `false` when the app, its libraries included, "only uses forms of encryption that are exempt from
+      export compliance documentation requirements"
+      ([Complying with Encryption Export Regulations](https://developer.apple.com/documentation/security/complying-with-encryption-export-regulations)).
+      For an industry-standard algorithm not provided within the operating system, the document Apple requires is the
+      French encryption declaration, and only for an app distributed in France
+      ([Export compliance documentation](https://developer.apple.com/help/app-store-connect/reference/app-information/export-compliance-documentation-for-encryption)).
+      So `false` is right without France. With France, the declaration is uploaded, the key becomes `true` and
+      `ITSEncryptionExportComplianceCode` takes the code Apple gives. App Store Connect's own questions have the last word.
+    - *France.* Supplying a means of cryptology that does more than authentication and integrity is declared to ANSSI a month
+      ahead ([décret 2007-663](https://www.legifrance.gouv.fr/loda/id/JORFTEXT000000646995), articles 3 and 4), and its list
+      of exemptions (annexe 1) has no entry for an app with TLS. Whether such an app is a "means of cryptology" at all
+      is for ANSSI to say.
+    - *United States.* A finished app anyone can get from the store, with standard cryptography, fits the mass-market note
+      (ECCN 5D992.c), and since 2021 the yearly self-classification report covers mass-market components and
+      'executable software' (a term for hardware components' software), not finished mass-market software
+      ([15 CFR 740.17(e)(3)](https://www.ecfr.gov/current/title-15/section-740.17)). No report is due on that
+      classification, which is the exporter's own to make.
+    - The value stays `false` until the owner decides on France. An iOS build with only the system's TLS would make it
+      right everywhere.
 
 ## The bridge
 
