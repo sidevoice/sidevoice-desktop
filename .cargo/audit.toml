@@ -4,40 +4,16 @@
 # reports what is new; each is left to a dependency update of its own, which removes it from here.
 [advisories]
 ignore = [
-    # cookie 0.18.2: fixed in >=0.18.3; to be updated on its own.
-    "RUSTSEC-2026-0594",
-    # crypto-bigint 0.5.5: fixed in >=0.7.6; to be updated on its own.
+    # crypto-bigint 0.5.5: fixed in 0.7.9 (0.7.6 to 0.7.8 are yanked), an incompatible version.
     "RUSTSEC-2026-0387",
-    # serde_json 1.0.151, 1.0.154: fixed in >=1.0.156; to be updated on its own.
-    "RUSTSEC-2026-0659",
-    # serde_json 1.0.151, 1.0.154: fixed in >=1.0.157; to be updated on its own.
-    "RUSTSEC-2026-0649",
-    "RUSTSEC-2026-0650",
-    # url 2.5.8: fixed in >=2.5.9; to be updated on its own.
-    "RUSTSEC-2026-0592",
-    # webpki-root-certs 1.0.9: fixed in >=1.0.10; to be updated on its own.
-    "RUSTSEC-2026-0383",
-    # webpki-roots 1.0.9: fixed in >=1.0.10; to be updated on its own.
-    "RUSTSEC-2026-0381",
-    # zbus 5.19.0: fixed in ^5.19.1 | >=6.9.0; to be updated on its own.
-    "RUSTSEC-2026-0724",
-    # zbus 5.19.0: fixed in ^5.19.2 | >=6.10.0; to be updated on its own.
-    "RUSTSEC-2026-0740",
-    # zip 2.4.2, 4.6.1: fixed in >=9.0.0; to be updated on its own.
+    # glib 0.18.5 (unsound): fixed in >=0.20.0, which the gtk 0.18 crates in the lock file do not accept.
+    "RUSTSEC-2024-0429",
+    # zip 2.4.2, 4.6.1: fixed in >=9.0.0, an incompatible version.
     "RUSTSEC-2026-0367",
     "RUSTSEC-2026-0368",
     "RUSTSEC-2026-0369",
     "RUSTSEC-2026-0429",
     "RUSTSEC-2026-0545",
-    # zip 2.4.2, 4.6.1: fixed in >=9.0.5; to be updated on its own.
+    # zip 2.4.2, 4.6.1: fixed in >=9.0.5, an incompatible version.
     "RUSTSEC-2026-0548",
-    # zstd 0.13.3: fixed in ^0.13.4 | >=0.14.3; to be updated on its own.
-    "RUSTSEC-2026-0391",
-    # zstd-safe 7.3.0: fixed in ^7.4.0 | >=8.2.0; to be updated on its own.
-    "RUSTSEC-2026-0398",
-    "RUSTSEC-2026-0403",
-    # zstd-sys 2.1.0+zstd.1.5.7: fixed in >=2.1.2; to be updated on its own.
-    "RUSTSEC-2026-0410",
-    # zvariant 5.15.0: fixed in >=5.15.2; to be updated on its own.
-    "RUSTSEC-2026-0741",
 ]
