@@ -6,6 +6,8 @@
 //! 96 points short of the screen and the strip below it shows black. The window is only there once the view is on screen, so
 //! this runs again after the page loads. The edge swipe from the left goes back in the page's history
 //! (`allow_back_gesture`).
+use std::sync::Once;
+
 use super::Os;
 use block2::RcBlock;
 use objc2::{
@@ -16,6 +18,7 @@ use objc2::{
 use objc2_foundation::NSString;
 use objc2_ui_kit::{
     UIColor, UIScrollView, UIScrollViewContentInsetAdjustmentBehavior, UIView, UIViewController,
+    UIWindow,
 };
 use tauri::webview::PlatformWebview;
 
@@ -52,6 +55,20 @@ fn lock_zoom(web_view: &UIView) {
     scroll_view.setBouncesZoom(false);
     if let Some(pinch) = scroll_view.pinchGestureRecognizer() {
         pinch.setEnabled(false);
+    }
+}
+
+/// Gives the window its view controller again, once it is on its scene. tao makes the window, with its controller, before the
+/// system has connected a scene, and UIKit then keeps for the controller what it answered without one: a phone's upright
+/// safe area and a status bar while it lies on its side, and on an iPad's window, now and then, a safe area that leaves out
+/// the window's own controls. tao does the same for the windows it holds until the launch ends, which this one misses.
+fn join_scene(window: &UIWindow, controller: &UIViewController) {
+    static JOINED: Once = Once::new();
+    if window.windowScene().is_some() {
+        JOINED.call_once(|| {
+            window.setRootViewController(None);
+            window.setRootViewController(Some(controller));
+        });
     }
 }
 
@@ -109,6 +126,7 @@ impl Os for Native {
             container.setBackgroundColor(Some(&ground));
             if let Some(window) = container.window() {
                 window.setBackgroundColor(Some(&ground));
+                join_scene(&window, controller);
             }
         }
     }
