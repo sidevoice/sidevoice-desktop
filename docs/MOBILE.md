@@ -404,6 +404,19 @@ research/live-activity-design-2026-11-02 (HANDOVER.md); this is how their data g
   `dist/android-call-card`, and the mobile workflow uploads them.
 
 
+### The state's icons and colours on both cards
+
+The app's own (sidevoice-web), one mapping per platform: `Tone` and `AppIcon` (Tokens.swift, Pieces.swift, Icons.xcassets) on
+iOS, `Phase.icon` and res/values*/call_card_colors.xml on Android. The person's turn is the app's pill (`TurnPill`: five lines
+standing while they speak, lying as text while it is transcribed); the other states are `StateGlyph`'s drawings, and resting its
+plain dot; the buttons are the app's drawings too. A state's icon has the state's colour; the light round the creature (the tile's
+glow, the minimal island's ring, the dot beside the words) is the stage's, which differs in the person's turn: green, under a
+violet pill. Two colours are darkened on a light card, where the app's would not reach 3:1: can't receive and resting.
+
+The state is said in words, or as its icon alone (the words stay its accessible name): `StateDisplay.current` on iOS,
+`CallCardViews.STATE_AS_ICON` on Android. As an icon, the person's turn is the pill with its ×, which is the same cancel action
+as the labelled button's. The render tests draw both (`testBothStateDisplays`, `bothStateDisplays`).
+
 ## The call's Live Activity (iOS)
 
 The iOS face of the call surface: the Lock Screen card and the Dynamic Island (compact, minimal and expanded, variant B),

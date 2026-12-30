@@ -473,7 +473,8 @@ public struct MinimalFace: View {
         // The badges stay inside the island's circle (it clips anything outside).
         .overlay(alignment: .bottomTrailing) {
             if state.phase != .idle, state.phase != .offline {
-                StateGlyph(phase: state.phase, size: 11)
+                // The lines are wider than the other icons: smaller, they stay inside their circle.
+                StateGlyph(phase: state.phase, size: state.personsTurn ? 9 : 11)
                     .frame(width: 15, height: 15)
                     .background(Circle().fill(Color.black))
                     .offset(x: -1.5, y: -1.5)
