@@ -2,6 +2,7 @@
 //! not dead code on it.
 #![allow(clippy::disallowed_macros, reason = "build tooling prints for people")]
 
+pub mod audit;
 pub mod checks;
 pub mod host_graph;
 pub mod mobile;
