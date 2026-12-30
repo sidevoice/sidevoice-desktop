@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The person's pill, the app's: 28 dp tall. -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">
+    <solid android:color="@color/call_card_pill" />
+    <corners android:radius="14dp" />
+</shape>

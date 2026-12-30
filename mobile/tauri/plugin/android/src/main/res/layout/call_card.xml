@@ -130,7 +130,16 @@
                         android:includeFontPadding="false"
                         android:lineHeight="20.5sp"
                         android:maxLines="1"
+                        android:textColor="@color/call_card_text"
                         android:textSize="14sp" />
+
+                    <!-- The state as its icon (CallCardViews.STATE_AS_ICON), in the words' place. -->
+                    <ImageView
+                        android:id="@+id/call_card_state_icon"
+                        android:layout_width="22dp"
+                        android:layout_height="22dp"
+                        android:scaleType="fitCenter"
+                        android:visibility="gone" />
 
                     <!-- While working: the time since the working phase began, " · 1:42" (no other state shows a time). The
                          separator is a view of its own: a Chronometer's format applies only once it is on screen. -->
@@ -144,6 +153,7 @@
                         android:lineHeight="20.5sp"
                         android:maxLines="1"
                         android:text="·"
+                        android:textColor="@color/call_card_text_secondary"
                         android:textSize="14sp"
                         android:visibility="gone"
                         tools:ignore="HardcodedText" />
@@ -157,8 +167,42 @@
                         android:includeFontPadding="false"
                         android:lineHeight="20.5sp"
                         android:maxLines="1"
+                        android:textColor="@color/call_card_text_secondary"
                         android:textSize="14sp"
                         android:visibility="gone" />
+                </LinearLayout>
+
+                <!-- The person's turn as the app's pill (CallCardViews.STATE_AS_ICON): its icon, and the × that takes it back,
+                     which answers over the pill's whole end. -->
+                <LinearLayout
+                    android:id="@+id/call_card_pill"
+                    android:layout_width="wrap_content"
+                    android:layout_height="28dp"
+                    android:layout_alignParentStart="true"
+                    android:background="@drawable/call_card_pill"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal"
+                    android:paddingStart="12dp"
+                    android:visibility="gone">
+
+                    <ImageView
+                        android:id="@+id/call_card_pill_icon"
+                        android:layout_width="19dp"
+                        android:layout_height="15dp"
+                        android:scaleType="fitCenter" />
+
+                    <FrameLayout
+                        android:id="@+id/call_card_pill_cancel"
+                        android:layout_width="34dp"
+                        android:layout_height="28dp">
+
+                        <ImageView
+                            android:layout_width="14dp"
+                            android:layout_height="14dp"
+                            android:layout_gravity="center"
+                            android:importantForAccessibility="no"
+                            android:src="@drawable/ic_card_cancel_pill" />
+                    </FrameLayout>
                 </LinearLayout>
             </RelativeLayout>
         </LinearLayout>

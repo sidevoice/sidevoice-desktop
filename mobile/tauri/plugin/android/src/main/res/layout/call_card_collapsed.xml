@@ -62,7 +62,17 @@
                 android:fontFamily="@font/dm_sans_650"
                 android:includeFontPadding="false"
                 android:maxLines="1"
+                android:textColor="@color/call_card_text"
                 android:textSize="14sp" />
+
+            <!-- The state as its icon (CallCardViews.STATE_AS_ICON), in the words' place. -->
+            <ImageView
+                android:id="@+id/call_card_line_state_icon"
+                android:layout_width="18dp"
+                android:layout_height="18dp"
+                android:layout_marginStart="8dp"
+                android:scaleType="fitCenter"
+                android:visibility="gone" />
         </LinearLayout>
     </FrameLayout>
 

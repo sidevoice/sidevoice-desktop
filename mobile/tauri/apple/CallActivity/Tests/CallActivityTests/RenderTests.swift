@@ -84,6 +84,39 @@ final class RenderTests: XCTestCase {
         }
     }
 
+    /// The state in words and as its icon (`StateDisplay`), every state, in Spanish and English, on every presentation: what
+    /// the two versions of the card are compared by. The Lock Screen's tinted look is a stand-in (one hue over a grey copy):
+    /// it says whether the state still reads without its colour, not what the system draws. The card keeps one height.
+    func testBothStateDisplays() throws {
+        defer { StateDisplay.current = .words }
+        for (version, display) in [("words", StateDisplay.words), ("icon", .icon)] {
+            StateDisplay.current = display
+            var heights: Set<CGFloat> = []
+            for phase in Self.phases {
+                for english in [false, true] {
+                    var state = Self.sample(phase)
+                    if english { state = Self.english(state) }
+                    let name = "\(phase.rawValue)-\(english ? "en" : "es")"
+                    heights.insert(try save(lock(state, dark: false), "lock-\(version)-light-\(name)"))
+                    heights.insert(try save(lock(state, dark: true), "lock-\(version)-dark-\(name)"))
+                    try save(expanded(state), "expanded-\(version)-\(name)")
+                    guard !english else { continue }
+                    try save(
+                        lock(state, dark: true).grayscale(1).colorMultiply(Color(hex: 0xffc9a3)), "lock-\(version)-tinted-\(name)")
+                    try save(lock(Self.sample(phase, micOff: true), dark: false), "lock-\(version)-light-mic-off-\(name)")
+                    try save(
+                        lock(state, dark: true).environment(\.isLuminanceReduced, true), "lock-\(version)-always-on-\(name)")
+                }
+            }
+            // A turn that cannot be taken back: no button that does nothing, and its room kept.
+            var held = Self.sample(.transcribing)
+            held.canCancelSend = false
+            heights.insert(try save(lock(held, dark: true), "lock-\(version)-dark-transcribing-no-cancel"))
+            try save(expanded(held), "expanded-\(version)-transcribing-no-cancel")
+            XCTAssertEqual(heights.count, 1, "\(version): the card changes height between states: \(heights)")
+        }
+    }
+
     func testMicOff() throws {
         for phase in Self.phases {
             try sheet(Self.sample(phase, micOff: true), name: "\(phase.rawValue)-mic-off")

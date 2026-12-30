@@ -83,11 +83,38 @@ class CallCardRenderTest {
         assertTrue(out.listFiles()!!.isNotEmpty())
     }
 
-    private fun render(card: CallCard, name: String, headphones: Boolean) {
+    /** The state in words and as its icon ([CallCardViews.STATE_AS_ICON]), every state, in Spanish and English, light and dark: what
+     *  the two versions of the card are compared by. */
+    @Test
+    fun bothStateDisplays() {
+        ApplicationProvider.getApplicationContext<Context>().applicationInfo.nonLocalizedLabel = "Sidevoice"
+        for (night in listOf(false, true)) {
+            RuntimeEnvironment.setQualifiers(if (night) "+night" else "+notnight")
+            val appearance = if (night) "dark" else "light"
+            for ((version, icon) in listOf("words" to false, "icon" to true)) {
+                for (phase in PHASES + CallCard.Phase.SAID) {
+                    val card = card(phase, false)
+                    render(card, "$version-${phase.wire}-es-$appearance", headphones = true, stateAsIcon = icon)
+                    render(english(card), "$version-${phase.wire}-en-$appearance", headphones = true, stateAsIcon = icon)
+                }
+                render(card(CallCard.Phase.TRANSCRIBING, false).copy(canCancelSend = false), "$version-transcribing-no-cancel-$appearance", headphones = true, stateAsIcon = icon)
+            }
+        }
+    }
+
+    private fun english(card: CallCard) = card.copy(
+        title = "Stage balloon",
+        words = card.words.copy(
+            state = ENGLISH.getValue(card.phase), mute = "Mute", unmute = "Unmute", skip = "Skip", skipName = "Skip what is playing",
+            cancelSend = "Cancel sending", hangUp = "Hang up", conversations = "Conversations (3)",
+        ),
+    )
+
+    private fun render(card: CallCard, name: String, headphones: Boolean, stateAsIcon: Boolean = CallCardViews.STATE_AS_ICON) {
         val context: Context = ApplicationProvider.getApplicationContext()
         val route = if (headphones) CallCardViews.Route(CallCardViews.Output.HEADPHONES, name = "AirPods Pro") else null
         val intents = CallCardViews.Intents(null, null, null, null, null, null)
-        val views = CallCardViews(context, card, route, intents) { still -> stills[still.file] }
+        val views = CallCardViews(context, card, route, intents, { still -> stills[still.file] }, stateAsIcon)
         val notification = NotificationCompat.Builder(context, "call-card")
             .setSmallIcon(R.drawable.ic_call_notification)
             .setShowWhen(false)
@@ -180,6 +207,18 @@ class CallCardRenderTest {
             CallCard.Phase.SPEAKING to "Hablando",
             CallCard.Phase.HOLDING to "No puede recibir",
             CallCard.Phase.OFFLINE to "Desconectada",
+            // Your words just sent have no state line (D-LA-SAID-PRECEDENCE): the page sends none.
+            CallCard.Phase.SAID to "",
+        )
+        val ENGLISH = mapOf(
+            CallCard.Phase.IDLE to "Resting",
+            CallCard.Phase.LISTENING to "Listening to you",
+            CallCard.Phase.TRANSCRIBING to "Transcribing…",
+            CallCard.Phase.WORKING to "Working",
+            CallCard.Phase.SPEAKING to "Speaking",
+            CallCard.Phase.HOLDING to "Can't receive",
+            CallCard.Phase.OFFLINE to "Offline",
+            CallCard.Phase.SAID to "",
         )
         /** The design's notification panel: rgba(247, 242, 250, .94) and rgba(43, 41, 48, .94), opaque here. */
         val SHADE_LIGHT = Color.rgb(247, 242, 250)

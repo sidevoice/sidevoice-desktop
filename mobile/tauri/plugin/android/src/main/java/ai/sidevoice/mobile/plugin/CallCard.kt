@@ -33,8 +33,8 @@ internal data class CallCard(
         SPEAKING("speaking"), HOLDING("holding"), OFFLINE("offline");
 
         /**
-         * The phase's tone, scheme E (the operator's, 2026-11-05): listening, transcribing and your words green, speaking
-         * blue, working violet, can't receive amber, idle and offline greys.
+         * The phase's tone, the app's (sidevoice-web, `--sv-state-*`): listening, transcribing and your words green, their icon the
+         * violet of the app's pill; speaking blue, working violet, can't receive amber, idle and offline greys.
          */
         val tone: Tone
             get() = when (this) {
@@ -45,6 +45,21 @@ internal data class CallCard(
                 IDLE -> Tone.IDLE
                 OFFLINE -> Tone.OFFLINE
             }
+
+        /** The app's own icon for the phase (sidevoice-web, StateGlyph, and TurnMark for the person's turn); resting is its plain dot. */
+        val icon: Int
+            get() = when (this) {
+                LISTENING -> R.drawable.ic_state_listening
+                TRANSCRIBING -> R.drawable.ic_state_transcribing
+                WORKING -> R.drawable.ic_state_working
+                SPEAKING -> R.drawable.ic_state_speaking
+                HOLDING -> R.drawable.ic_state_holding
+                OFFLINE -> R.drawable.ic_state_offline
+                IDLE, SAID -> R.drawable.ic_state_idle
+            }
+
+        /** The person's open turn, which the app shows as their pill. */
+        val personsTurn: Boolean get() = this == LISTENING || this == TRANSCRIBING
 
         companion object {
             fun of(wire: String?): Phase = values().firstOrNull { it.wire == wire } ?: IDLE

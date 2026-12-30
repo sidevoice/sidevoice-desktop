@@ -88,6 +88,11 @@ public struct CallState: Codable, Hashable {
         [.listening, .transcribing, .said, .speaking].contains(phase)
     }
 
+    /// The person's open turn, which the app shows as their pill.
+    public var personsTurn: Bool {
+        phase == .listening || phase == .transcribing
+    }
+
     /// Whether the faces wear the mic-off badge (and the compact its glyph): the mic off, but never while offline.
     public var mutedBadge: Bool {
         micOff && phase != .offline

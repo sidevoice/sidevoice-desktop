@@ -9,24 +9,29 @@
     <!-- The mute badge's 2 dp ring on the creature (GEOMETRY: the badge's ring), and the creature tile's ground. -->
     <color name="call_card_badge_ring">#FFF2F0F6</color>
     <color name="call_card_tile">#FFECE4F7</color>
-    <!-- Tones, scheme E (the operator's, 2026-11-05): ink (the state's words) and fill (its dot, the tile's glow). Listening,
-         transcribing and your words green, speaking blue, working violet, can't receive amber, idle and offline greys. -->
-    <color name="call_card_listen_ink">#FF2FB67C</color>
+    <!-- Tones, the app's (sidevoice-web, its sv-state tokens): the state's icon, and its light (the dot beside the words, the tile's
+         glow). They differ in the person's turn, whose icon is the app's violet pill under the stage's green light, and where
+         the app's colour would not reach 3:1 on a light card with the icon alone: can't receive (the app's warning ink) and
+         idle (the offline grey). -->
+    <color name="call_card_listen_icon">#FF5B3DB5</color>
     <color name="call_card_listen">#FF2FB67C</color>
-    <color name="call_card_speak_ink">#FF3D8BFD</color>
+    <color name="call_card_speak_icon">#FF3D8BFD</color>
     <color name="call_card_speak">#FF3D8BFD</color>
-    <color name="call_card_work_ink">#FF6B4FD8</color>
+    <color name="call_card_work_icon">#FF6B4FD8</color>
     <color name="call_card_work">#FF6B4FD8</color>
-    <color name="call_card_warn_ink">#FFE0A82E</color>
+    <color name="call_card_warn_icon">#FF9D5000</color>
     <color name="call_card_warn">#FFE0A82E</color>
-    <color name="call_card_idle_ink">#FFB9B3C4</color>
+    <color name="call_card_idle_icon">#FF8A8594</color>
     <color name="call_card_idle">#FFB9B3C4</color>
-    <color name="call_card_offline_ink">#FF8A8594</color>
+    <color name="call_card_offline_icon">#FF8A8594</color>
     <color name="call_card_offline">#FF8A8594</color>
-    <!-- Mute while off, and hang up: the same in both appearances. -->
-    <color name="call_card_muted">#FFF9DEDC</color>
-    <color name="call_card_muted_ink">#FF601410</color>
-    <color name="call_card_end">#FFDC362E</color>
+    <!-- The person's pill, the app's accent, soft. -->
+    <color name="call_card_pill">#FFEAE7F6</color>
+    <color name="call_card_pill_ink">#FF5B3DB5</color>
+    <!-- Mute while off (the app's danger, soft), and hang up. -->
+    <color name="call_card_muted">#FFFBEBEE</color>
+    <color name="call_card_muted_ink">#FFBC2D46</color>
+    <color name="call_card_end">#FFE5475D</color>
     <!-- The mic muted (scheme E): the badge on the creature. -->
     <color name="call_card_mute_badge">#FFE5484D</color>
     <color name="call_card_white">#FFFFFFFF</color>

@@ -14,6 +14,9 @@ them, as listed.
 - **DM Sans**, the brand typeface (`brand/fonts/`, `ui/brand/`, the variable TTF in the iOS Live Activity (`mobile/tauri/apple/CallActivity/Sources/CallActivity/Fonts/`), and static instances in the Android call notification,
   `mobile/tauri/plugin/android/src/main/res/font/`), SIL Open Font License 1.1 (`OFL.txt` beside it; `DM-SANS-OFL.txt` for
   the Android ones).
+- **Tabler Icons** (MIT, © Paweł Kuna, https://github.com/tabler/tabler-icons), the app's own icon set: the drawings the call
+  card uses, in `mobile/tauri/apple/CallActivity/Sources/CallActivity/Icons.xcassets` and in the Android plugin's
+  `res/drawable/`.
 
 ### The native speech engine, linked into the app binary (every platform)
 
