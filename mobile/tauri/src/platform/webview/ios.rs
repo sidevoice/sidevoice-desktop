@@ -3,19 +3,22 @@
 //! the page does not cover shows the system's background (light or dark with the device) instead of the window's unset
 //! colour. Its scroll view cannot be pinch-zoomed: an app is not a document, and a zoomed-out page left the screen black
 //! around it. Its scroll view adds no safe-area inset of its own (the page owns the safe areas), or WebKit lays the page out
-//! 96 points short of the screen and the strip below it shows black. The window is only there once the view is on screen, so
+//! 96 points short of the screen and the strip below it shows black. On an iPad it ends where the keyboard starts
+//! (`end_at_keyboard`). The window is only there once the view is on screen, so
 //! this runs again after the page loads. The edge swipe from the left goes back in the page's history
 //! (`allow_back_gesture`).
 use super::Os;
 use block2::RcBlock;
 use objc2::{
-    msg_send,
+    available, msg_send,
     rc::Retained,
     runtime::{AnyObject, Bool},
+    MainThreadOnly,
 };
-use objc2_foundation::NSString;
+use objc2_foundation::{NSArray, NSString};
 use objc2_ui_kit::{
-    UIColor, UIScrollView, UIScrollViewContentInsetAdjustmentBehavior, UIView, UIViewController,
+    NSLayoutConstraint, UIColor, UIDevice, UIScrollView,
+    UIScrollViewContentInsetAdjustmentBehavior, UIUserInterfaceIdiom, UIView, UIViewController,
 };
 use tauri::webview::PlatformWebview;
 
@@ -53,6 +56,42 @@ fn lock_zoom(web_view: &UIView) {
     if let Some(pinch) = scroll_view.pinchGestureRecognizer() {
         pinch.setEnabled(false);
     }
+}
+
+/// An iPad's web view fills its view down to the keyboard, by the system's own guide, which follows it as it comes, goes,
+/// changes height or the device turns; with no keyboard (or one that floats) the guide is the view's bottom edge. Left to
+/// itself WebKit keeps the page its full height under the keyboard and scrolls the whole of it to show the focused field,
+/// which takes the page's header off the screen, and does not scroll again when the device turns or a minimized keyboard
+/// comes back: what is typed stays behind the keyboard. Only on an iPad, where that was seen: an iPhone keeps WebKit's way.
+/// `false` where it does not apply: an iPhone, or before iOS 17, whose guide stops at the home indicator.
+fn end_at_keyboard(web_view: &UIView, container: &UIView) -> bool {
+    if !available!(ios = 17.0)
+        || UIDevice::currentDevice(container.mtm()).userInterfaceIdiom()
+            != UIUserInterfaceIdiom::Pad
+    {
+        return false;
+    }
+    // Once is enough: the constraints hold for as long as the views do.
+    if web_view.translatesAutoresizingMaskIntoConstraints() {
+        let keyboard = container.keyboardLayoutGuide();
+        keyboard.setUsesBottomSafeArea(false);
+        web_view.setTranslatesAutoresizingMaskIntoConstraints(false);
+        NSLayoutConstraint::activateConstraints(&NSArray::from_retained_slice(&[
+            web_view
+                .topAnchor()
+                .constraintEqualToAnchor(&container.topAnchor()),
+            web_view
+                .leftAnchor()
+                .constraintEqualToAnchor(&container.leftAnchor()),
+            web_view
+                .rightAnchor()
+                .constraintEqualToAnchor(&container.rightAnchor()),
+            web_view
+                .bottomAnchor()
+                .constraintEqualToAnchor(&keyboard.topAnchor()),
+        ]));
+    }
+    true
 }
 
 /// Asks the page what it measures (the viewport, the document, the root element and the backgrounds) and logs the answer:
@@ -105,7 +144,9 @@ impl Os for Native {
         lock_zoom(web_view);
         let ground = UIColor::systemBackgroundColor();
         if let Some(container) = controller.view() {
-            web_view.setFrame(container.bounds());
+            if !end_at_keyboard(web_view, &container) {
+                web_view.setFrame(container.bounds());
+            }
             container.setBackgroundColor(Some(&ground));
             if let Some(window) = container.window() {
                 window.setBackgroundColor(Some(&ground));
