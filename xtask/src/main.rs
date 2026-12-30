@@ -6,6 +6,7 @@
 //!
 //! Every pull request (Linux, the `test` job; `bundle` also on Windows):
 //!
+//! - `audit`: every Cargo.lock against the RustSec advisory database (audit.rs; its own workflow, audit.yml).
 //! - `web`: the web interface at the pin (web.pin.json), into ui/voice/ (`npm run web`). Reads
 //!   `SIDEVOICE_WEB_ATTESTATION` and `GH_TOKEN` (scripts/build-web.mjs).
 //! - `platform-guard`: reject OS-specific code outside platform, and host-kind conditions (`desktop`, `mobile`) anywhere
@@ -160,10 +161,10 @@
 use std::process::ExitCode;
 
 use xtask::util::Channel;
-use xtask::{checks, host_graph, mobile, packaging, platform, platform_guard, publish, sentry, util};
+use xtask::{audit, checks, host_graph, mobile, packaging, platform, platform_guard, publish, sentry, util};
 
 const USAGE: &str =
-    "usage: cargo xtask web | lint | platform-guard | host-graph | platform-clippy | test | voice-contract | icons | permissions | two-users | bundle [--signed] [--channel C] | engine-rev
+    "usage: cargo xtask audit | web | lint | platform-guard | host-graph | platform-clippy | test | voice-contract | icons | permissions | two-users | bundle [--signed] [--channel C] | engine-rev
   | sherpa-libs | release app [--signed] [--channel C] | release check-app [--signed] | release first-open
   | release check-installer [--signed] [--channel C]
   | release package [--signed] | release sign-package | release checksums | release forget-secrets
@@ -187,6 +188,7 @@ fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let args: Vec<&str> = args.iter().map(String::as_str).collect();
     let result = match args.as_slice() {
+        ["audit"] => audit::check(),
         ["web"] => checks::web(),
         ["lint"] => checks::lint(),
         ["platform-guard"] => platform_guard::check(),
