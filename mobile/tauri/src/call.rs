@@ -98,6 +98,9 @@ const QUIT_SERVICE_LIMIT: Duration = Duration::from_millis(1500);
 /// What the end of the last voice call's audio gives the thinking sound's player to stop, on the main thread.
 const CUE_STOP_LIMIT: Duration = Duration::from_millis(500);
 
+/// How often the thinking sound's player is looked at while it is heard: within the silences of the sounds.
+const CUE_CHECK: Duration = Duration::from_secs(5);
+
 /// The phone's side of the host's voice calls: the audio session while any of them has audio open.
 #[derive(Default)]
 pub struct PhoneCall {
@@ -123,6 +126,8 @@ struct Audio {
     gap: bool,
     /// The session was not given back for that ([`PhoneCall::gap`] gives it back when the wait is over).
     release_owed: bool,
+    /// Whether the thinking sound's player is, or is about to be, loaded in the session.
+    cue: bool,
 }
 
 /// The audio of the system's call, which the system makes ready (Telecom makes the call active and settles its route).
@@ -270,6 +275,11 @@ impl PhoneCall {
         cue_refusal(held, &self.audio.lock().unwrap())
     }
 
+    /// Whether the thinking sound's player is loaded in the session from now on.
+    fn cue_loaded(&self, loaded: bool) {
+        self.audio.lock().unwrap().cue = loaded;
+    }
+
     /// The system gave the audio back after an interruption (iOS deactivated the session): activates it again if a voice
     /// call has audio open, so that it can record and play on. A session nothing uses stays inactive, and the system's call
     /// gets its session back from the system. Whether the audio can go on: false when the system refused.
@@ -326,12 +336,10 @@ impl PhoneCall {
     fn stop_cue(&self) {
         let (done, stopped) = mpsc::channel::<()>();
         self.tell_room(move |room| {
-            if room.cue.is_some() {
-                room.settle_cue();
-                room.on_player(move || drop(done));
-            }
+            room.settle_cue();
+            room.on_player(move || drop(done));
         });
-        // It ends as `done` is dropped, by the main thread or at once by a room with no sound to play.
+        // It ends as the main thread drops `done`.
         if stopped.recv_timeout(CUE_STOP_LIMIT) == Err(mpsc::RecvTimeoutError::Timeout) {
             tracing::warn!(target: "cue", "the thinking sound's player did not stop in time; the audio session may not be given back");
         }
@@ -406,8 +414,16 @@ impl CallActivity for PhoneCall {
     /// The last voice call's audio has stopped: the session is given back, unless the system's call owns it (the system
     /// deactivates it when the call ends).
     fn ended(&self) {
-        self.audio.lock().unwrap().open = false;
-        self.stop_cue();
+        let playing = {
+            let mut audio = self.audio.lock().unwrap();
+            audio.open = false;
+            audio.cue
+        };
+        if playing {
+            self.stop_cue();
+        } else {
+            self.tell_room(|_| {});
+        }
         // No voice call starts meanwhile: the host tells of its start and end one at a time.
         let mut audio = self.audio.lock().unwrap();
         if audio.system != SystemAudio::None {
@@ -576,8 +592,8 @@ pub struct Room {
     /// The loop the player was last given, by its key, and whether it was last asked to be heard ([`Room::settle_cue`]).
     cue_loaded: Option<String>,
     cue_on: bool,
-    /// Whether another look is on its way, for when the agent will have worked long enough.
-    cue_look_queued: bool,
+    /// When the next look at it is ([`Room::look_at_cue_later`]).
+    cue_look: Option<Instant>,
 }
 
 /// The ids of the stills `surface` draws.
@@ -678,7 +694,7 @@ impl RoomCall {
             cue_rules: 0,
             cue_loaded: None,
             cue_on: false,
-            cue_look_queued: false,
+            cue_look: None,
         };
         std::thread::Builder::new()
             .name("room-call".into())
@@ -741,8 +757,8 @@ impl RoomCall {
             tracing::info!(target: "cue", off, "the screen was read");
             room.thinking.screen_off = off;
             // The phone was unlocked or the app came to the front: a player that stopped, or was refused, plays again now.
-            if !off && !room.thinking.held && room.cue_loaded.is_some() {
-                room.on_player(keep_cue);
+            if !off {
+                room.keep_cue();
             }
         });
     }
@@ -944,9 +960,16 @@ impl RoomCall {
         let (done, finished) = mpsc::channel();
         self.then(move |room| {
             room.hold(false, None);
-            let _ = done.send(());
+            room.cue = None;
+            let _ = done.send(room.phone.clone());
         });
-        let _ = finished.recv_timeout(left().min(QUIT_SERVICE_LIMIT));
+        let phone = finished.recv_timeout(left().min(QUIT_SERVICE_LIMIT));
+        // The thinking sound's player stops here, on the main thread, for the same reason: the voice host's release, which holds this
+        // thread, gives the session back.
+        load_cue(None);
+        if let Ok(phone) = phone {
+            phone.cue_loaded(false);
+        }
     }
 }
 
@@ -965,7 +988,15 @@ impl Room {
         let key = cue.as_ref().map(|cue| cue.key.clone());
         if key != self.cue_loaded {
             self.cue_loaded = key;
-            self.on_player(move || load_cue(cue));
+            let (phone, loads) = (self.phone.clone(), cue.is_some());
+            // Said before it loads and only once it has gone: the end of the call's audio waits for it to go (`PhoneCall::ended`).
+            if loads {
+                phone.cue_loaded(true);
+            }
+            self.on_player(move || {
+                load_cue(cue);
+                phone.cue_loaded(loads);
+            });
         }
         let due = if wanted {
             self.thinking
@@ -973,8 +1004,12 @@ impl Room {
         } else {
             Due::No
         };
-        if let Due::In(wait) = due {
-            self.look_at_cue_later(wait);
+        // While it is heard, its player is looked at now and then: the system may stop it (a change of the route) or refuse it in the
+        // background, and nothing says so.
+        match due {
+            Due::No => {}
+            Due::In(wait) => self.look_at_cue_later(wait),
+            Due::Now => self.look_at_cue_later(CUE_CHECK),
         }
         let on = due == Due::Now;
         if on != self.cue_on {
@@ -991,6 +1026,13 @@ impl Room {
         }
     }
 
+    /// A player that stopped, or was refused, plays again; not while the system has the audio, whose end makes it anew.
+    fn keep_cue(&self) {
+        if self.cue_loaded.is_some() && !self.thinking.held {
+            self.on_player(keep_cue);
+        }
+    }
+
     /// The player is the main thread's, which takes these in order.
     fn on_player(&self, work: impl FnOnce() + Send + 'static) {
         if self.app.run_on_main_thread(work).is_err() {
@@ -998,18 +1040,24 @@ impl Room {
         }
     }
 
-    /// Has the room look again in `wait` ([`Room::settle_cue`], after an empty job), once, however many ask meanwhile: a look too
-    /// early asks for the next.
+    /// Has the room look again in `wait` ([`Room::settle_cue`], after the job): nothing if it looks before that already, since a look
+    /// too early asks for the next.
     fn look_at_cue_later(&mut self, wait: Duration) {
-        if self.cue_look_queued {
+        let at = Instant::now() + wait;
+        if self.cue_look.is_some_and(|next| next <= at) {
             return;
         }
-        self.cue_look_queued = true;
+        self.cue_look = Some(at);
         let app = self.app.clone();
         std::thread::spawn(move || {
             std::thread::sleep(wait);
             if let Some(room) = app.try_state::<RoomCall>() {
-                room.then(|room| room.cue_look_queued = false);
+                room.then(move |room| {
+                    if room.cue_look == Some(at) {
+                        room.cue_look = None;
+                    }
+                    room.keep_cue();
+                });
             }
         });
     }

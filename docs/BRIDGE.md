@@ -463,8 +463,8 @@ interface CueBridge {
 - **The player is loaded ahead**: from the moment the rule and an open call allow it, the loop plays silent, and being heard is its
   volume. The call begins with the app in front, so the player never has to begin in the background, where the system may
   refuse one. After an interruption and after a reset of the media services, which stop it, it is made anew; one found stopped
-  when it is to be heard, or as the phone is unlocked or the app comes to the front, too. It is stopped before the audio session
-  is given back.
+  when it is to be heard, within some seconds while it is, or as the phone is unlocked or the app comes to the front, too. It is
+  stopped before the audio session is given back.
 - The app's command `cue` (`action`: `available`, or `rule` with `when`, `sound`, `gainDb` and `intervalScale`) is granted to the
   app's window alone. The player runs on the main thread. An unknown `when`, a `gainDb` that is not a number, are refused
   (`bad_request`). A sound the web does not have, a player the system refuses, are logged and play nothing: the sound is never
