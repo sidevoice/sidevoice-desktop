@@ -1,6 +1,6 @@
-//! iOS: an `AVAudioPlayer` on the cue's WAV, looping, in the audio session the native call has made active (the app's
+//! iOS: an `AVAudioPlayer` on the sound's WAV, looping, in the audio session the native call has made active (the app's
 //! play-and-record session, `call::call_audio`): it joins that session and changes nothing of it. The player
-//! lives on the main thread, where the commands run it (`lib.rs` `cue`). A sound's file is decoded by `AVAudioFile`, which
+//! lives on the main thread, where `crate::cue` runs it. A sound's file is decoded by `AVAudioFile`, which
 //! reads a file, not bytes: it is written to the app's temporary folder for that, and removed.
 use std::cell::RefCell;
 
@@ -9,13 +9,12 @@ use objc2_avf_audio::{AVAudioFile, AVAudioPCMBuffer, AVAudioPlayer};
 use objc2_foundation::{NSData, NSString, NSURL};
 
 use super::Os;
-use crate::Cue;
 
 pub struct Native;
 
 thread_local! {
-    /// The playing cue's player, and what it plays (its key), on the main thread.
-    static PLAYER: RefCell<Option<(String, Retained<AVAudioPlayer>)>> = const { RefCell::new(None) };
+    /// The loop's player, on the main thread.
+    static PLAYER: RefCell<Option<Retained<AVAudioPlayer>>> = const { RefCell::new(None) };
 }
 
 impl Os for Native {
@@ -34,43 +33,49 @@ impl Os for Native {
         decoded
     }
 
-    fn start(_: Cue, key: &str, wav: &[u8]) -> Result<(), String> {
-        PLAYER.with(|slot| {
-            let mut slot = slot.borrow_mut();
-            // SAFETY: `isPlaying` and `stop` on a live player, on the main thread that made it.
-            if let Some((playing, player)) = slot.as_ref() {
-                if playing == key && unsafe { player.isPlaying() } {
-                    return Ok(());
-                }
-                unsafe { player.stop() };
+    fn load(wav: &[u8]) -> Result<(), String> {
+        Self::unload();
+        let data = NSData::with_bytes(wav);
+        // SAFETY: a fresh player on a WAV the app made; every call below is on it, on the main thread.
+        let player = unsafe { AVAudioPlayer::initWithData_error(AVAudioPlayer::alloc(), &data) }
+            .map_err(|error| error.localizedDescription().to_string())?;
+        unsafe {
+            // A negative count loops until stopped.
+            player.setNumberOfLoops(-1);
+            player.setVolume(0.0);
+            player.prepareToPlay();
+            if !player.play() {
+                return Err("cue-play-refused".into());
             }
-            *slot = None;
-            let data = NSData::with_bytes(wav);
-            // SAFETY: a fresh player on a WAV the app made; every call below is on it, on the main thread.
-            let player =
-                unsafe { AVAudioPlayer::initWithData_error(AVAudioPlayer::alloc(), &data) }
-                    .map_err(|error| error.localizedDescription().to_string())?;
-            unsafe {
-                // A negative count loops until stopped.
-                player.setNumberOfLoops(-1);
-                player.setVolume(1.0);
-                player.prepareToPlay();
-                if !player.play() {
-                    return Err("cue-play-refused".into());
-                }
+        }
+        PLAYER.set(Some(player));
+        Ok(())
+    }
+
+    fn sound(on: bool) -> Result<(), String> {
+        PLAYER.with_borrow(|player| {
+            // SAFETY: a live player, on the main thread that made it.
+            match player {
+                Some(player) if on => unsafe {
+                    if !player.isPlaying() {
+                        return Err("cue-stopped".into());
+                    }
+                    player.setCurrentTime(0.0);
+                    player.setVolume(1.0);
+                },
+                Some(player) => unsafe { player.setVolume(0.0) },
+                None if on => return Err("cue-not-loaded".into()),
+                None => {}
             }
-            *slot = Some((key.to_string(), player));
             Ok(())
         })
     }
 
-    fn stop(_: Cue) {
-        PLAYER.with(|slot| {
-            if let Some((_, player)) = slot.borrow_mut().take() {
-                // SAFETY: `stop` on a live player, on the main thread that made it.
-                unsafe { player.stop() };
-            }
-        });
+    fn unload() {
+        if let Some(player) = PLAYER.take() {
+            // SAFETY: `stop` on a live player, on the main thread that made it.
+            unsafe { player.stop() };
+        }
     }
 }
 

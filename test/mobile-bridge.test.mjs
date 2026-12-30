@@ -100,13 +100,13 @@ test("the system's output picker is offered only where the app says it can open 
   } finally { delete live.plugin.audio_route; }
 });
 
-test("the phone's own cue is offered only where the app says it has a player, and plays the sound the page chose", async () => {
+test("the thinking sound is the app's only where it says it has a player, and the page hands over the person's settings alone", async () => {
   const settled = () => new Promise((resolve) => setTimeout(resolve, 0));
   const none = install("tauri://localhost");
   await settled();
   assert.equal(none.invoked.filter(([command]) => command === "cue").length, 1, "asked once");
   assert.equal(JSON.stringify(none.invoked.find(([command]) => command === "cue")[1]), JSON.stringify({ action: "available" }));
-  assert.equal(none.api.host.cue, null, "no player: the page plays its cues itself");
+  assert.equal(none.api.host.cue, null, "no player: the page plays the sound itself");
 
   live.plugin.cue = (args) => (args.action === "available" ? true : null);
   try {
@@ -114,25 +114,11 @@ test("the phone's own cue is offered only where the app says it has a player, an
     assert.equal(api.host.cue, null, "until the app answers");
     await settled();
     const { cue } = api.host;
-    assert.equal(typeof cue.start, "function");
-    assert.equal(typeof cue.stop, "function");
-    // It says it plays the chosen sound at the offset and the frequency, and only while the screen is locked when asked: a page
-    // then asks it for that, not for a sound of its own, and leaves the lock to it.
-    assert.deepEqual([...cue.options], ["sound", "gainDb", "intervalScale", "whileLocked"]);
-    assert.ok(Object.isFrozen(cue.options));
-    // An older page's start, then a page's with its choice, then one with options that are not what they say, then one with the
-    // frequency and for the lock.
-    cue.start("thinking");
-    cue.start("thinking", { sound: "deep-heartbeat", gainDb: -4 });
-    cue.start("thinking", { sound: 3, gainDb: Number.NaN, extra: "x", intervalScale: "2", whileLocked: "yes" });
-    cue.start("thinking", { sound: "deep-heartbeat", gainDb: -4, intervalScale: 1.5, whileLocked: true });
-    cue.start("thinking", { sound: "deep-heartbeat", gainDb: -4, intervalScale: Number.POSITIVE_INFINITY });
-    cue.stop("thinking");
+    assert.deepEqual(Object.keys(cue), ["rule"], "nothing to start or stop: when it is heard is the app's");
+    cue.rule({ when: "screen-off", sound: "deep-heartbeat", gainDb: -4, intervalScale: 1.5 });
     await settled();
     assert.equal(JSON.stringify(invoked.filter(([command]) => command === "cue").map(([, args]) => args)),
-      JSON.stringify([{ action: "available" }, { action: "start", name: "thinking" }, { action: "start", name: "thinking", sound: "deep-heartbeat", gainDb: -4 },
-        { action: "start", name: "thinking" }, { action: "start", name: "thinking", sound: "deep-heartbeat", gainDb: -4, intervalScale: 1.5, whileLocked: true },
-        { action: "start", name: "thinking", sound: "deep-heartbeat", gainDb: -4 }, { action: "stop", name: "thinking" }]));
+      JSON.stringify([{ action: "available" }, { action: "rule", when: "screen-off", sound: "deep-heartbeat", gainDb: -4, intervalScale: 1.5 }]));
   } finally { delete live.plugin.cue; }
 
   live.plugin.cue = () => { throw new Error("no audio"); };

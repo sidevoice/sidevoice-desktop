@@ -20,6 +20,8 @@
 //!   session is interrupted, Android: the call's audio focus is lost; and the system's call put on hold): the conversation pauses while it lasts and resumes when it ends; it never hangs up on its own. Pausing is the page's mute, so that the page shows the call muted, and
 //!   the agent's playback held ([`AppHost::pause_playback`]); resuming gives the mute back as it was (a person who had
 //!   muted themselves stays muted).
+//! - **The thinking sound** (`host.cue`, [`Room::settle_cue`]): the page hands over the person's settings; the app hears from
+//!   the call link whether the agent works and plays it itself, whether or not the page runs.
 use std::collections::BTreeSet;
 use std::sync::{mpsc, Arc, Condvar, Mutex};
 use std::time::{Duration, Instant};
@@ -28,11 +30,13 @@ use crate::hold::{focus_signal, Effect, Hold, Signal, Source};
 use crate::platform::interruption::{self, Interruption};
 use crate::platform::{audio_session, loudspeaker};
 use sidevoice_mobile_plugin::{
-    call_replaces_media_controls, clear_stills, end_surface_now, forget_stills,
-    refresh_call_service, request_call_focus, save_still, start_call_service, stop_call_service,
-    update_call_service, CallDetails, CallEvent, CallSurface, StopReason, SurfaceAction,
+    call_replaces_media_controls, clear_stills, end_surface_now, forget_stills, load_cue,
+    refresh_call_service, reload_cue, request_call_focus, save_still, sound_cue,
+    start_call_service, stop_call_service, update_call_service, CallDetails, CallEvent,
+    CallSurface, Due, Prepared, StopReason, SurfaceAction, Thinking, When,
 };
 use sidevoice_shared::app::{AppHost, CallActivity};
+use sidevoice_shared::call_link::RoomWord;
 use sidevoice_shared::rejoin::{Gone, Rejoin, Report};
 use sidevoice_shared::sidevoice_voice::{AudioSession, Session, SessionConfig, SessionMode};
 use sidevoice_shared_tauri::platform::media_controls::{self, CallState};
@@ -256,7 +260,7 @@ impl PhoneCall {
         }
     }
 
-    /// Why a cue may not play now, the room holding a call or not (`held`): a voice call's audio must be open, and so the
+    /// Why the thinking sound may not play now, the room holding a call or not (`held`): a voice call's audio must be open, and so the
     /// session active. `None` when it may ([`cue_refusal`]).
     fn cue_refusal(&self, held: bool) -> Option<String> {
         cue_refusal(held, &self.audio.lock().unwrap())
@@ -299,6 +303,17 @@ impl PhoneCall {
         }
         if !on {
             audio.release_owed = false;
+        }
+    }
+
+    /// `job` on the room's thread, in order with the rest: the room's thinking sound follows what the phone's side learns.
+    fn tell_room(&self, job: impl FnOnce(&mut Room) + Send + 'static) {
+        if let Some(room) = self
+            .app
+            .as_ref()
+            .and_then(|app| app.try_state::<RoomCall>())
+        {
+            room.then(job);
         }
     }
 
@@ -363,6 +378,8 @@ impl CallActivity for PhoneCall {
         loudspeaker::take();
         audio.open = true;
         report("as a voice call's audio opens");
+        // The thinking sound's player is loaded in the open session, with the app still in front (`Room::settle_cue`).
+        self.tell_room(|_| {});
         Ok(())
     }
 
@@ -371,6 +388,7 @@ impl CallActivity for PhoneCall {
     fn ended(&self) {
         let mut audio = self.audio.lock().unwrap();
         audio.open = false;
+        self.tell_room(|_| {});
         if audio.system != SystemAudio::None {
             return;
         }
@@ -383,6 +401,22 @@ impl CallActivity for PhoneCall {
             tracing::warn!("call: the audio session was not given back");
         }
         report("as the last voice call's audio stops");
+    }
+
+    fn heard(&self, heard: bool) {
+        self.tell_room(move |room| room.thinking.heard = heard);
+    }
+
+    fn room_said(&self, link: u64, word: RoomWord) {
+        let now = Instant::now();
+        self.tell_room(move |room| match word {
+            RoomWord::Session(session) => room.thinking.linked(link, session),
+            RoomWord::Working { thread, working } => {
+                tracing::info!(target: "cue", working, "the room says whether the agent works");
+                room.thinking.works(link, thread, working, now);
+            }
+            RoomWord::Closed => room.thinking.unlinked(link),
+        });
     }
 }
 
@@ -437,6 +471,9 @@ pub fn watch_interruptions(app: &AppHandle, phone: Arc<PhoneCall>) {
                     Err(_) => tracing::error!("audio session: not declared again"),
                 }
                 phone.reactivate();
+                if let Some(room) = app.try_state::<RoomCall>() {
+                    room.then(|room| room.reload_cue());
+                }
                 return;
             }
         };
@@ -509,6 +546,17 @@ pub struct Room {
     rejoin_stopped: bool,
     /// The rejoin of this page was aborted (`abort_rejoin`): its reports of a call joined are not one until it reports none.
     rejoin_aborted: bool,
+    /// Whether the thinking sound is due (`sidevoice_mobile_plugin::Thinking`), decided here and never by the page, and the loop
+    /// of the person's sound, once prepared.
+    thinking: Thinking,
+    cue: Option<Arc<Prepared>>,
+    /// The number of the page's last rule for it: a loop prepared for one before is dropped.
+    cue_rules: u64,
+    /// The loop the player was last given, by its key, and whether it was last asked to be heard ([`Room::settle_cue`]).
+    cue_loaded: Option<String>,
+    cue_on: bool,
+    /// Whether another look is on its way, for when the agent will have worked long enough.
+    cue_look_queued: bool,
 }
 
 /// The ids of the stills `surface` draws.
@@ -604,12 +652,19 @@ impl RoomCall {
             rejoin: Rejoin::default(),
             rejoin_stopped: false,
             rejoin_aborted: false,
+            thinking: Thinking::default(),
+            cue: None,
+            cue_rules: 0,
+            cue_loaded: None,
+            cue_on: false,
+            cue_look_queued: false,
         };
         std::thread::Builder::new()
             .name("room-call".into())
             .spawn(move || {
                 for job in received {
                     job(&mut room);
+                    room.settle_cue();
                 }
             })
             .expect("a thread for the room's call");
@@ -622,6 +677,49 @@ impl RoomCall {
     /// what was carried), and the next page is told so.
     pub fn rejoin_give_up(&self) {
         self.then(|room| room.give_up_lost_call());
+    }
+
+    /// The person's rule for the thinking sound, from the page (`host.cue.rule`): `when` it is heard (`None`: never), and the loop
+    /// `prepare` makes, on a thread of its own (it decodes: the room's next job may be the call's end).
+    pub fn cue_rule(
+        &self,
+        when: Option<When>,
+        prepare: impl FnOnce() -> Result<Prepared, String> + Send + 'static,
+    ) {
+        self.then(move |room| {
+            tracing::info!(target: "cue", ?when, "the thinking sound's rule was set");
+            room.thinking.when = when;
+            room.cue_rules += 1;
+            if when.is_none() {
+                room.cue = None;
+                return;
+            }
+            let (app, rule) = (room.app.clone(), room.cue_rules);
+            let spawned = std::thread::Builder::new().name("cue".into()).spawn(move || {
+                let Ok(prepared) = prepare() else {
+                    tracing::warn!(target: "cue", "the thinking sound was not prepared; it is not heard");
+                    return;
+                };
+                if let Some(room) = app.try_state::<RoomCall>() {
+                    room.then(move |room| {
+                        if room.cue_rules == rule {
+                            room.cue = Some(Arc::new(prepared));
+                        }
+                    });
+                }
+            });
+            if let Err(error) = spawned {
+                tracing::warn!(target: "cue", os_error = error.raw_os_error(), "the thinking sound was not prepared because no thread could be created");
+            }
+        });
+    }
+
+    /// Whether the screen is off, as the thinking sound's "only with the screen off" takes it.
+    pub fn screen_off(&self, off: bool) {
+        self.then(move |room| {
+            tracing::info!(target: "cue", off, "the screen was read");
+            room.thinking.screen_off = off;
+        });
     }
 
     /// Queues `job`; it runs after every job queued before it.
@@ -684,7 +782,6 @@ impl RoomCall {
             if !room.rejoin.waiting() {
                 room.hold(false, None);
             }
-            room.stop_cue();
             room.sync_gap();
             // The old page's stills go with it (nothing draws them once its call has ended): the new page sends its own.
             room.forgotten.clear();
@@ -829,24 +926,66 @@ impl RoomCall {
 }
 
 impl Room {
-    /// Whether a cue may start: a call is held and its audio is open (`cue` in lib.rs). The audio stays open a moment after a
-    /// call's end, so the held call is what tells an ended one.
-    pub fn cue_allowed(&self) -> bool {
-        self.cue_refusal().is_none()
+    /// Whether the thinking sound may play: a call is held and its audio is open. The audio stays open a moment after a call's
+    /// end, so the held call is what tells an ended one.
+    fn cue_allowed(&self) -> bool {
+        self.phone.cue_refusal(self.holding.is_some()).is_none()
     }
 
-    /// Why a cue may not start now (`cue_allowed`), for the app's log; `None` when it may.
-    pub fn cue_refusal(&self) -> Option<String> {
-        self.phone.cue_refusal(self.holding.is_some())
+    /// Brings the thinking sound's player to what is known now, after every job of the room's: loaded and silent while the call
+    /// may need it, heard while it is due ([`Thinking::due`]).
+    fn settle_cue(&mut self) {
+        let wanted = self.thinking.when.is_some() && self.cue.is_some() && self.cue_allowed();
+        let cue = self.cue.clone().filter(|_| wanted);
+        let key = cue.as_ref().map(|cue| cue.key.clone());
+        if key != self.cue_loaded {
+            self.cue_loaded = key;
+            self.on_player(move || load_cue(cue));
+        }
+        let due = if wanted {
+            self.thinking
+                .due(self.conversation.as_deref(), Instant::now())
+        } else {
+            Due::No
+        };
+        if let Due::In(wait) = due {
+            self.look_at_cue_later(wait);
+        }
+        let on = due == Due::Now;
+        if on != self.cue_on {
+            self.cue_on = on;
+            tracing::info!(target: "cue", on, "the thinking sound begins or ends");
+            self.on_player(move || sound_cue(on));
+        }
     }
 
-    /// Stops the page's cue (`host.cue`): the call it played in is over, and the page may not run to stop it (a hang-up of the
-    /// system's or the service's, a page that reloaded).
-    fn stop_cue(&self) {
-        // Every start asked for before this end is stale from now on, wherever it waits; the stop follows them on the main thread.
-        sidevoice_mobile_plugin::end_cues();
-        let _ = self.app.run_on_main_thread(|| {
-            sidevoice_mobile_plugin::stop_cue(sidevoice_mobile_plugin::Cue::Thinking)
+    /// The audio is back after an interruption or a reset, which left the thinking sound's player stopped: it is made anew.
+    fn reload_cue(&self) {
+        if self.cue_loaded.is_some() {
+            self.on_player(reload_cue);
+        }
+    }
+
+    /// The player is the main thread's, which takes these in order.
+    fn on_player(&self, work: impl FnOnce() + Send + 'static) {
+        if self.app.run_on_main_thread(work).is_err() {
+            tracing::warn!(target: "cue", "the main thread did not take the thinking sound's change");
+        }
+    }
+
+    /// Has the room look again in `wait` ([`Room::settle_cue`], after an empty job), once, however many ask meanwhile: a look too
+    /// early asks for the next.
+    fn look_at_cue_later(&mut self, wait: Duration) {
+        if self.cue_look_queued {
+            return;
+        }
+        self.cue_look_queued = true;
+        let app = self.app.clone();
+        std::thread::spawn(move || {
+            std::thread::sleep(wait);
+            if let Some(room) = app.try_state::<RoomCall>() {
+                room.then(|room| room.cue_look_queued = false);
+            }
         });
     }
 
@@ -930,7 +1069,6 @@ impl Room {
             self.system = false;
             self.note_owner();
             self.clear_interruption();
-            self.stop_cue();
             self.since = None;
             self.shown = None;
             self.phone.system_call(false);
@@ -1427,7 +1565,7 @@ impl Room {
         self.apply(effects);
     }
 
-    fn apply(&self, effects: Vec<Effect>) {
+    fn apply(&mut self, effects: Vec<Effect>) {
         for effect in effects {
             match effect {
                 // The page mutes (its own mute, remembered by the page as ours).
@@ -1447,6 +1585,11 @@ impl Room {
                     tracing::info!(held, "the call's playback was held or released");
                     if let Some(host) = self.app.try_state::<AppHost>() {
                         host.pause_playback(held);
+                    }
+                    // The thinking sound's player was stopped by the system with the rest: it plays again when the audio is back.
+                    self.thinking.held = held;
+                    if !held {
+                        self.reload_cue();
                     }
                 }
             }
@@ -1552,7 +1695,6 @@ fn on_service_event(app: &AppHandle, start: u64, page: u64, since: Option<f64>, 
             room.holding = None;
             room.system = false;
             room.note_owner();
-            room.stop_cue();
             room.shown = None;
             room.phone.system_call(false);
             room.clear_interruption();

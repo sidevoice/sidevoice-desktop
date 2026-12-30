@@ -116,7 +116,7 @@ part, `mobile/tauri/js/mobile-bridge.js`, which assembles `host`:
 
 | `build` | What this build is, in the desktop's shape (docs/BRIDGE.md → "The build"): `{channel, version, commit?, date?}`. `cargo xtask mobile build` and `testflight` tell the build script (`mobile/tauri/build.rs`) the channel: `nightly` on CI, so every build shipped today (TestFlight, the signed APK) is a nightly with its `commit` and `date`, `dev` on a laptop, `SIDEVOICE_BUILD_CHANNEL` overriding; `version` is `tauri.conf.json`'s. The page unlocks its Developer options by the channel (Settings → Advanced, the Build row tapped 10 times; nightly only). |
 | `codeScanner` | `{ permission(), request(), scan(), cancel(), openSettings() }`: the camera that scans the pairing QR code a machine shows ("Scanning the pairing code" below). |
-| `screen` | `{ locked() }`: whether the screen is locked now, a screen that is off counting as locked (docs/BRIDGE.md → "The screen"): Android's keyguard or the screen off; iOS's protected data gone, so only with a passcode and some seconds after the lock. The page's "only with the screen off" thinking sound; the app's own player (`cue`, iOS) applies it itself while the screen is locked (`whileLocked`, docs/BRIDGE.md → "The cues"). |
+| `screen` | `{ locked() }`: whether the screen is locked now, a screen that is off counting as locked (docs/BRIDGE.md → "The screen"): Android's keyguard or the screen off; iOS's protected data gone, so only with a passcode and some seconds after the lock. The page's "only with the screen off" thinking sound; where the app plays that sound (`cue`, iOS) it follows the lock itself (docs/BRIDGE.md → "The cues"). |
 | `callSurface` | `{ active() }`, always `true`: the app draws the call's own surfaces (iOS's Live Activity, Android's call notification) from the room's `callSurface`, so the page publishes what costs it work (the creatures' stills, the spoken page). "The call surface" below. |
 
 Nothing of the desktop's own (`localHost`, `reset`, `shortcuts`, `muteShortcut`, `callControls`, `updater`) is
@@ -734,8 +734,8 @@ The unified log has only the refusals (`warn`); read the app's file for the rest
 the web view's (Web Audio, an `<audio>` element), not the voice's: WebKit plays them through its own audio session, in its
 processes, and it is not documented to follow the app's. The `audio` log tells: if the app's session changes when one of
 them plays (a route change with reason `categoryChange`, another category), WebKit drives the app's session. The voice's
-try in Settings is a voice call (the app's session, the lines above). In a call the thinking sound is the app's own player
-(`cue`), on the app's session.
+try in Settings is a voice call (the app's session, the lines above). In a call the thinking sound is the app's own, decided
+and played by it (`cue`), on the app's session.
 
 ## Audio interruptions (D-AUDIO-FOCUS)
 

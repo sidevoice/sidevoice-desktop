@@ -1,29 +1,18 @@
-//! The page's cues, played by the app (`host.cue`, docs/BRIDGE.md -> "The cues"): where the webview's Web Audio is not sure to
-//! come out through the audio session the native call holds (sidevoice-web#439), the page says when and the app plays the
-//! sound through that same session. Each phone asks its own system (D-HOST-OS); a phone with no player says so
-//! (`available`), and the page then plays the cue itself.
+//! The thinking sound, played by the app (`host.cue`, docs/BRIDGE.md -> "The cues"): in a call, while its agent works. The page
+//! hands over the person's settings and nothing more; when it plays is decided here ([`Thinking`]), since a phone freezes the
+//! page once its screen is off (sidevoice-desktop#553), and it comes out through the audio session the native call holds, where
+//! the webview's Web Audio is not sure to (sidevoice-web#439). Each phone asks its own system (D-HOST-OS); a phone with no player
+//! says so (`cue_available`), and the page plays the sound itself.
 //!
 //! The sound is the one the person chose in Settings, from the web the app bundles: its manifest ([`SOUNDS_MANIFEST`]) says
 //! which sounds there are, the default, each one's cadence and file, and the file is read from the app's own assets, so the
 //! sounds live in the web alone. The app plays it as the page would: the sound, moved by the person's offset and limited as
 //! the page's limiter does, then a silence drawn in its interval, again and again ([`render`]).
+use std::cell::RefCell;
+use std::sync::Arc;
+use std::time::{Duration, Instant};
+
 use crate::platform::cue as platform;
-
-/// The cues the page may ask for.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Cue {
-    /// The sound that says the agent is working on the person's turn.
-    Thinking,
-}
-
-impl Cue {
-    pub fn named(name: &str) -> Option<Cue> {
-        match name {
-            "thinking" => Some(Cue::Thinking),
-            _ => None,
-        }
-    }
-}
 
 /// The thinking sounds' manifest in the app's assets: the bundled web's `sounds/thinking/sounds.json` (its
 /// `apps/web/public/`), under `voice/`, where the app serves the web.
@@ -73,7 +62,7 @@ impl Sound {
     }
 }
 
-/// The sound a start asks for (`sound`, an id of the manifest; none: its default), with its file read through `read` (the
+/// The sound the person chose (`sound`, an id of the manifest; none: its default), with its file read through `read` (the
 /// app's asset resolver). Refused when the manifest is missing or not one, the id unknown, or the file not a sound.
 pub fn chosen_sound(
     read: impl Fn(&str) -> Option<Vec<u8>>,
@@ -109,7 +98,7 @@ pub fn is_mp4(bytes: &[u8]) -> bool {
     bytes.len() > 8 && &bytes[4..8] == b"ftyp"
 }
 
-/// The person's offset, as a start gives it: none is the sound as it is (0 dB, an older page); a number is kept within the
+/// The person's offset, as the page gives it: none is the sound as it is (0 dB); a number is kept within the
 /// page's range, whole dB; anything else is refused.
 pub fn gain_db(value: Option<f64>) -> Result<f32, String> {
     match value {
@@ -119,7 +108,7 @@ pub fn gain_db(value: Option<f64>) -> Result<f32, String> {
     }
 }
 
-/// The person's frequency, as a start gives it (`intervalScale`): a number within the page's range; none, or anything else (not
+/// The person's frequency, as the page gives it (`intervalScale`): a number within the page's range; none, or anything else (not
 /// a number, or out of the range), is the sound's own cadence (1).
 pub fn interval_scale(value: Option<f64>) -> f32 {
     let (low, high) = INTERVAL_SCALE;
@@ -135,29 +124,8 @@ pub fn scaled_interval(interval: [f32; 2], scale: f32) -> [f32; 2] {
     interval.map(|gap| (gap * scale).min(MAX_GAP_SECONDS))
 }
 
-/// Which start may still play. Each start is asked for with a ticket of its own ([`cue_ticket`]); a later start, the page's stop,
-/// every call end and page teardown move it on ([`end_cues`]), and a start whose ticket is past is a no-op ([`start_cue`]): the
-/// sound is read and decoded between the request and the play, and what was asked for after it wins.
-static GENERATION: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
-
-/// The ticket of a start asked for now: every start asked for before it is stale from now on.
-pub fn cue_ticket() -> u64 {
-    GENERATION.fetch_add(1, std::sync::atomic::Ordering::SeqCst) + 1
-}
-
-/// Whether the start asked for with `ticket` is still the last thing asked for: no later start, stop or end.
-pub fn cue_current(ticket: u64) -> bool {
-    GENERATION.load(std::sync::atomic::Ordering::SeqCst) == ticket
-}
-
-/// The page stopped the cue, the call is over, or the page is gone: every start asked for before is stale. Does not stop the
-/// player: [`stop_cue`] does, on the main thread, in order after the starts already queued there.
-pub fn end_cues() {
-    GENERATION.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
-}
-
-/// Whether this phone plays the page's cues itself: it has a player, and the web it bundles has the default sound (`read`, the
-/// app's asset resolver). An app whose web has no sounds offers none, and the page plays its own.
+/// Whether this phone plays the thinking sound itself: it has a player, and the web it bundles has the default sound (`read`,
+/// the app's asset resolver). An app whose web has no sounds offers none, and the page plays its own.
 pub fn cue_available(read: impl Fn(&str) -> Option<Vec<u8>>) -> bool {
     if !platform::available() {
         return false;
@@ -172,19 +140,13 @@ pub fn cue_available(read: impl Fn(&str) -> Option<Vec<u8>>) -> bool {
     }
 }
 
-/// What a start plays: `sound` at `gain_db` and the person's frequency, as [`render`] makes it, keyed by the three so that a
-/// start of what already plays is told from one of something else (another frequency while it plays plays the new one).
+/// What the player repeats: a sound at the person's offset and frequency, as [`render`] makes it, keyed by the three.
 pub struct Prepared {
     pub key: String,
     pub wav: Vec<u8>,
 }
 
-/// A sound decoded: its samples and their rate.
-type Decoded = std::sync::Arc<(Vec<f32>, u32)>;
-/// The decoded sound last played, by id: decoding it again for every turn of the agent's work is not needed.
-static DECODED: std::sync::Mutex<Option<(String, Decoded)>> = std::sync::Mutex::new(None);
-
-/// Reads, decodes and renders the sound a start asks for (off the main thread: it decodes), its silences drawn at the person's
+/// Reads, decodes and renders the person's sound (off the main thread: it decodes), its silences drawn at the person's
 /// frequency (`interval_scale`, from [`interval_scale`]). `seed` draws them.
 pub fn prepare_cue(
     read: impl Fn(&str) -> Option<Vec<u8>>,
@@ -194,25 +156,11 @@ pub fn prepare_cue(
     seed: u32,
 ) -> Result<Prepared, String> {
     let (sound, file) = chosen_sound(read, sound)?;
-    let cached = DECODED
-        .lock()
-        .unwrap()
-        .as_ref()
-        .filter(|(id, _)| *id == sound.id)
-        .map(|(_, pcm)| pcm.clone());
-    let pcm = match cached {
-        Some(pcm) => pcm,
-        None => {
-            let decoded = std::sync::Arc::new(platform::decode(&file)?);
-            *DECODED.lock().unwrap() = Some((sound.id.clone(), decoded.clone()));
-            decoded
-        }
-    };
-    let (samples, rate) = (&pcm.0, pcm.1);
+    let (samples, rate) = platform::decode(&file)?;
     Ok(Prepared {
         key: format!("{}@{gain_db}x{interval_scale}", sound.id),
         wav: render(
-            samples,
+            &samples,
             rate,
             scaled_interval(sound.interval, interval_scale),
             gain_db,
@@ -221,183 +169,224 @@ pub fn prepare_cue(
     })
 }
 
-/// When a start plays: at once, or only while the screen is locked (the page's "only with the screen off", its start's
-/// `whileLocked`). A phone's page cannot apply that one itself: with the screen locked its webview may not run, neither to ask
-/// whether the screen is locked nor to start the cue then, and iOS says it only some seconds after the lock. So the page starts
-/// the cue while the agent works, whatever the screen, and the app plays it while the screen is locked: from the lock to the
-/// unlock, again at each lock, until the page's stop (docs/BRIDGE.md -> "The cues").
+/// When the person wants the sound (Settings -> Call), short of never.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum When {
-    /// From the start to the stop.
+    /// Only while the screen is off, as [`watch_screen_off`] tells it.
+    ScreenOff,
     Always,
-    /// Only while the screen is locked, between the start and the stop.
-    WhileLocked,
 }
 
 impl When {
-    /// What a start asks for: `whileLocked` true is the lock's; anything else (none: an older page) plays at once.
-    pub fn asked(while_locked: Option<bool>) -> When {
-        if while_locked == Some(true) {
-            When::WhileLocked
-        } else {
-            When::Always
+    /// The page's word for it (`host.cue.rule`'s `when`).
+    pub fn named(name: &str) -> Option<When> {
+        match name {
+            "screen-off" => Some(When::ScreenOff),
+            "always" => Some(When::Always),
+            _ => None,
         }
     }
 }
 
-/// A start that plays only while the screen is locked, held between the page's start and its stop.
-struct Held {
-    cue: Cue,
-    prepared: Prepared,
-    ticket: u64,
+/// How long the agent has worked without a break before the sound says so, as the page's Working waits before it shows
+/// (sidevoice-web `WORKING_SHOWN_AFTER_MS`).
+pub const WORKING_AFTER: Duration = Duration::from_secs(3);
+
+/// What the app knows of the call that decides whether the thinking sound is heard. Nothing in it waits for the page: the room's
+/// words come from the call link the app holds, who is heard from the voice, the screen from the system.
+#[derive(Debug, Default)]
+pub struct Thinking {
+    /// The person's setting; `None` is never.
+    pub when: Option<When>,
+    pub screen_off: bool,
+    /// The person is speaking, or the agent aloud: the sound would play over them.
+    pub heard: bool,
+    /// The system has the audio (a phone call, Siri): the call is paused.
+    pub held: bool,
+    /// The open link to the room, and the call session it is for.
+    link: Option<u64>,
+    session: Option<String>,
+    /// The conversation whose agent works, and since when.
+    work: Option<(String, Instant)>,
 }
 
-/// What the lock starts and stops: the phone's player ([`System`]), or a test's.
+/// Whether the sound is due.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Due {
+    No,
+    /// In this long, if nothing changes.
+    In(Duration),
+    Now,
+}
+
+impl Thinking {
+    /// Link `link` is open for call session `session`. A resumed session goes on as it was (the room sends what it said
+    /// meanwhile); another knows nothing of the work of the one before.
+    pub fn linked(&mut self, link: u64, session: String) {
+        self.link = Some(link);
+        if self.session.as_ref() != Some(&session) {
+            self.session = Some(session);
+            self.work = None;
+        }
+    }
+
+    /// Link `link` ended (one replaced since says nothing of the call): without the room, whether the agent works is not known.
+    pub fn unlinked(&mut self, link: u64) {
+        if self.link == Some(link) {
+            self.link = None;
+        }
+    }
+
+    /// The room says over `link` whether the agent of conversation `thread` works; `now` is when.
+    pub fn works(&mut self, link: u64, thread: String, working: bool, now: Instant) {
+        if self.link != Some(link) {
+            return;
+        }
+        match &self.work {
+            Some((known, _)) if working && *known == thread => {}
+            _ => self.work = working.then_some((thread, now)),
+        }
+    }
+
+    /// Whether the sound is due `now`, the call on `conversation` (the page's name of it, `<machine>|<thread>`).
+    pub fn due(&self, conversation: Option<&str>, now: Instant) -> Due {
+        let wanted = match self.when {
+            None => false,
+            Some(When::Always) => true,
+            Some(When::ScreenOff) => self.screen_off,
+        };
+        let thread = conversation
+            .and_then(|key| key.split_once('|'))
+            .map(|(_, thread)| thread);
+        let Some((_, since)) = self
+            .work
+            .as_ref()
+            .filter(|(works, _)| Some(works.as_str()) == thread)
+        else {
+            return Due::No;
+        };
+        if !wanted || self.heard || self.held || self.link.is_none() {
+            return Due::No;
+        }
+        match WORKING_AFTER.checked_sub(now.saturating_duration_since(*since)) {
+            Some(left) if !left.is_zero() => Due::In(left),
+            _ => Due::Now,
+        }
+    }
+}
+
+/// What repeats the loop: the phone's player (`platform::cue`), or a test's. It plays from the moment it is loaded, silent until it
+/// sounds: loaded as the call begins, with the app in front, it never has to begin in the background, where the system may refuse
+/// a player that has not played before.
 trait Player {
-    /// Plays the cue's loop (the same `key` again changes nothing; another replaces it).
-    fn start(&mut self, cue: Cue, key: &str, wav: &[u8]) -> Result<(), String>;
-    /// Stops it; nothing when it does not play.
-    fn stop(&mut self, cue: Cue);
+    /// Plays the loop `wav` in place of what it played, silent.
+    fn load(&mut self, wav: &[u8]) -> Result<(), String>;
+    /// Has the loop heard from its beginning (`true`), or silent. Refused when nothing plays.
+    fn sound(&mut self, on: bool) -> Result<(), String>;
+    /// Nothing plays any more.
+    fn unload(&mut self);
 }
 
-/// The phone's own player (`platform::cue`), on the main thread.
 struct System;
 
 impl Player for System {
-    fn start(&mut self, cue: Cue, key: &str, wav: &[u8]) -> Result<(), String> {
-        platform::start(cue, key, wav)
+    fn load(&mut self, wav: &[u8]) -> Result<(), String> {
+        platform::load(wav)
     }
 
-    fn stop(&mut self, cue: Cue) {
-        platform::stop(cue);
+    fn sound(&mut self, on: bool) -> Result<(), String> {
+        platform::sound(on)
+    }
+
+    fn unload(&mut self) {
+        platform::unload();
     }
 }
 
-/// Whether the screen is locked, as the system last said it (`platform::screen::watch`), and the cue held for the lock: what
-/// the page's starts and stops and the system's locks and unlocks do to the player.
-struct Lock {
-    locked: bool,
-    held: Option<Held>,
+/// The loop loaded, and whether it sounds.
+struct Speaker<P> {
+    player: P,
+    loaded: Option<Arc<Prepared>>,
+    on: bool,
 }
 
-impl Lock {
-    /// A start that is current: [`When::Always`] plays at once (and nothing is held for the lock any more);
-    /// [`When::WhileLocked`] is held, and plays now if the screen is locked, else what played stops.
-    fn start(
-        &mut self,
-        cue: Cue,
-        prepared: Prepared,
-        ticket: u64,
-        when: When,
-        player: &mut impl Player,
-    ) -> Result<(), String> {
-        match when {
-            When::Always => {
-                self.held = None;
-                player.start(cue, &prepared.key, &prepared.wav)
-            }
-            When::WhileLocked => {
-                let held = self.held.insert(Held {
-                    cue,
-                    prepared,
-                    ticket,
-                });
-                if self.locked {
-                    player.start(cue, &held.prepared.key, &held.prepared.wav)
-                } else {
-                    player.stop(cue);
-                    Ok(())
-                }
-            }
+impl<P: Player> Speaker<P> {
+    /// `prepared` is the loop from now on, sounding if the one before it did; `None`, none is.
+    fn load(&mut self, prepared: Option<Arc<Prepared>>) -> Result<(), String> {
+        self.loaded = prepared;
+        if self.loaded.is_none() {
+            self.on = false;
+            self.player.unload();
+            return Ok(());
         }
+        self.again()
     }
 
-    /// The page's stop or a call's end: the player stops, and nothing is held for the lock any more.
-    fn stop(&mut self, cue: Cue, player: &mut impl Player) {
-        self.held = None;
-        player.stop(cue);
-    }
-
-    /// The system says whether the screen is locked: the held cue plays from a lock and stops at an unlock, unless it is stale
-    /// (`current` says whether a ticket is: anything asked for after its start makes it so, and its stop is on its way).
-    /// Answers whether the player was asked anything.
-    fn changed(
-        &mut self,
-        locked: bool,
-        current: impl Fn(u64) -> bool,
-        player: &mut impl Player,
-    ) -> Result<bool, String> {
-        let was = std::mem::replace(&mut self.locked, locked);
-        let Some(held) = self
-            .held
-            .as_ref()
-            .filter(|held| current(held.ticket) && locked != was)
-        else {
-            return Ok(false);
+    /// The player is made anew: an interruption stopped it, or a reset of the media services took it.
+    fn again(&mut self) -> Result<(), String> {
+        let Some(loaded) = &self.loaded else {
+            return Ok(());
         };
-        if locked {
-            player.start(held.cue, &held.prepared.key, &held.prepared.wav)?;
-        } else {
-            player.stop(held.cue);
+        self.player.load(&loaded.wav)?;
+        if self.on {
+            self.player.sound(true)?;
         }
-        Ok(true)
+        Ok(())
+    }
+
+    /// Sounds from now on, or is silent. A player that stopped by itself is made anew, once.
+    fn sound(&mut self, on: bool) -> Result<(), String> {
+        self.on = on;
+        match self.player.sound(on) {
+            Err(_) if on => self.again(),
+            done => done,
+        }
     }
 }
 
 thread_local! {
-    /// On the main thread, where the player is and where the system tells the lock.
-    static LOCK: std::cell::RefCell<Lock> = const { std::cell::RefCell::new(Lock { locked: false, held: None }) };
+    /// On the main thread, where the phone's player is.
+    static SPEAKER: RefCell<Speaker<System>> = const { RefCell::new(Speaker { player: System, loaded: None, on: false }) };
 }
 
-/// Plays `cue` until [`stop_cue`] (`when` [`When::WhileLocked`]: only while the screen is locked, from now on): a start of what
-/// already plays (the same `key`) changes nothing, of something else replaces it. On the main thread. Nothing if `ticket` (from
-/// [`cue_ticket`], when the start was asked for) is stale: the page stopped it, asked for another, or the call ended in between.
-/// A stop or an end asked for once this check has passed moves the ticket on and then queues its [`stop_cue`] on this same
-/// thread, behind this start: what it plays is stopped right after.
-pub fn start_cue(cue: Cue, prepared: Prepared, ticket: u64, when: When) -> Result<(), String> {
-    if !cue_current(ticket) {
-        tracing::info!(target: "cue", ?cue, "a cue start was superseded before it played");
-        return Ok(());
+/// What went wrong with the player, in the log: the sound is never worth a call's failing.
+fn logged(what: &'static str, done: Result<(), String>) {
+    match done {
+        Ok(()) => tracing::info!(target: "cue", what, "the thinking sound's player answered"),
+        Err(_) => {
+            tracing::warn!(target: "cue", what, "the thinking sound's player refused; it may not be heard")
+        }
     }
-    LOCK.with_borrow_mut(|lock| {
-        if when == When::WhileLocked {
-            tracing::info!(
-                target: "cue",
-                ?cue,
-                locked = lock.locked,
-                "the cue plays only while the screen is locked"
-            );
-        }
-        let started = lock.start(cue, prepared, ticket, when, &mut System);
-        if started.is_ok() && (when == When::Always || lock.locked) {
-            tracing::info!(target: "cue", ?cue, "the cue plays");
-        }
-        started
-    })
 }
 
-/// Stops it, and what was held for the lock; nothing when it does not play. On the main thread.
-pub fn stop_cue(cue: Cue) {
-    LOCK.with_borrow_mut(|lock| lock.stop(cue, &mut System));
+/// `prepared` plays from now on, silent until [`sound_cue`]; `None`, nothing does. On the main thread, in an open audio session.
+pub fn load_cue(prepared: Option<Arc<Prepared>>) {
+    let what = if prepared.is_some() { "load" } else { "unload" };
+    logged(
+        what,
+        SPEAKER.with_borrow_mut(|speaker| speaker.load(prepared)),
+    );
 }
 
-/// The system says the screen locked or unlocked, on the main thread: the cue held for the lock starts or stops.
-fn screen_changed(locked: bool) {
-    LOCK.with_borrow_mut(|lock| {
-        if lock.locked != locked {
-            tracing::info!(target: "cue", locked, "the screen's lock changed");
-        }
-        match lock.changed(locked, cue_current, &mut System) {
-            Ok(true) => tracing::info!(target: "cue", locked, "the cue follows the screen's lock"),
-            Ok(false) => {}
-            Err(_) => tracing::warn!(target: "cue", "the cue did not start at the lock"),
-        }
-    });
+/// The loop is heard from its beginning, or silent. On the main thread.
+pub fn sound_cue(on: bool) {
+    let what = if on { "sound" } else { "silence" };
+    logged(what, SPEAKER.with_borrow_mut(|speaker| speaker.sound(on)));
 }
 
-/// From now on the system tells the cues each lock and unlock of the screen (where it tells them: iOS). Once, as the app starts.
-pub fn follow_the_lock<R: tauri::Runtime>(app: &tauri::AppHandle<R>) {
-    crate::platform::screen::watch(app, screen_changed);
+/// The audio is back after the system took it (an interruption, a reset of the media services): the player plays again, heard if it
+/// was. On the main thread.
+pub fn reload_cue() {
+    logged("reload", SPEAKER.with_borrow_mut(Speaker::again));
+}
+
+/// From now on `changed` hears, on the main thread, whether the screen is off, as "only with the screen off" means it: the phone
+/// locked (`platform::screen`), where the system tells it (iOS). This is the one signal it follows.
+pub fn watch_screen_off<R: tauri::Runtime>(
+    app: &tauri::AppHandle<R>,
+    changed: impl Fn(bool) + Send + Sync + 'static,
+) {
+    crate::platform::screen::watch(app, Arc::new(changed));
 }
 
 /// The page's limiter (services/thinking-sound.ts `LIMITER`, a Web Audio compressor): a threshold just under full scale, a
@@ -540,20 +529,13 @@ mod tests {
     ];
 
     #[test]
-    fn only_the_thinking_cue_is_known() {
-        assert_eq!(Cue::named("thinking"), Some(Cue::Thinking));
-        assert_eq!(Cue::named("ring"), None);
-        assert_eq!(Cue::named(""), None);
-    }
-
-    #[test]
-    fn a_start_finds_the_chosen_sound_in_the_bundled_web_and_no_sound_is_the_default() {
+    fn the_chosen_sound_is_found_in_the_bundled_web_and_no_sound_is_the_default() {
         let (sound, bytes) = chosen_sound(assets(BUNDLED), Some("single-beat")).unwrap();
         assert_eq!(sound.id, "single-beat");
         assert_eq!(sound.interval, [2.0, 3.0]);
         assert_eq!(sound.asset(), "voice/sounds/thinking/single-beat.m4a");
         assert_eq!(bytes, M4A);
-        // An older page's start("thinking"): the default.
+        // None chosen: the default.
         assert_eq!(
             chosen_sound(assets(BUNDLED), None).unwrap().0.id,
             "soft-heartbeat"
@@ -601,152 +583,158 @@ mod tests {
         assert!(gain_db(Some(f64::INFINITY)).is_err());
     }
 
-    #[test]
-    fn a_start_is_stale_once_anything_is_asked_for_after_it() {
-        let prepared = Prepared {
-            key: "soft-heartbeat@0".into(),
-            wav: Vec::new(),
+    const THREAD: &str = "node|t1";
+
+    /// A call on `t1`, its link open, with the person's choice.
+    fn call(when: Option<When>) -> Thinking {
+        let mut thinking = Thinking {
+            when,
+            ..Thinking::default()
         };
-        let asked = cue_ticket();
-        assert!(cue_current(asked), "nothing since: it may play");
-        // A call ended (or the page went) between the request and its run.
-        end_cues();
-        assert!(!cue_current(asked));
-        // Past it, the start is a no-op (it never reaches the player, nor is it held for the lock), whatever the OS.
-        assert_eq!(
-            start_cue(Cue::Thinking, prepared, asked, When::WhileLocked),
-            Ok(())
-        );
-        assert!(LOCK.with_borrow(|lock| lock.held.is_none()));
-        // A later start wins over an earlier one still being read; the page's stop (an end) over both.
-        let first = cue_ticket();
-        let second = cue_ticket();
-        assert!(!cue_current(first) && cue_current(second));
-        end_cues();
-        assert!(!cue_current(second));
+        thinking.linked(1, "s1".into());
+        thinking
     }
 
-    /// A player that writes down what the lock asks of it.
+    /// The page is frozen throughout, before the work or after: nothing of what follows is its word.
+    #[test]
+    fn with_the_page_frozen_the_sound_is_due_once_the_agent_has_worked_a_while_and_the_screen_is_off(
+    ) {
+        let start = Instant::now();
+        let after = |seconds| start + Duration::from_secs(seconds);
+        // Locked first, the work after.
+        let mut thinking = call(Some(When::ScreenOff));
+        thinking.screen_off = true;
+        assert_eq!(thinking.due(Some(THREAD), start), Due::No);
+        thinking.works(1, "t1".into(), true, start);
+        assert_eq!(
+            thinking.due(Some(THREAD), after(1)),
+            Due::In(Duration::from_secs(2))
+        );
+        assert_eq!(thinking.due(Some(THREAD), after(3)), Due::Now);
+        // The harness saying so again does not begin the wait again; the work's end is the sound's.
+        thinking.works(1, "t1".into(), true, after(4));
+        assert_eq!(thinking.due(Some(THREAD), after(4)), Due::Now);
+        thinking.works(1, "t1".into(), false, after(5));
+        assert_eq!(thinking.due(Some(THREAD), after(9)), Due::No);
+        // The work first, the lock after; the unlock ends it.
+        let mut thinking = call(Some(When::ScreenOff));
+        thinking.works(1, "t1".into(), true, start);
+        assert_eq!(
+            thinking.due(Some(THREAD), after(9)),
+            Due::No,
+            "the screen is on"
+        );
+        thinking.screen_off = true;
+        assert_eq!(thinking.due(Some(THREAD), after(10)), Due::Now);
+        thinking.screen_off = false;
+        assert_eq!(thinking.due(Some(THREAD), after(11)), Due::No);
+    }
+
+    #[test]
+    fn the_setting_who_is_heard_and_the_system_s_audio_silence_it() {
+        let (start, later) = (Instant::now(), Instant::now() + Duration::from_secs(60));
+        let mut thinking = call(Some(When::Always));
+        thinking.works(1, "t1".into(), true, start);
+        assert_eq!(
+            thinking.due(Some(THREAD), later),
+            Due::Now,
+            "always: the screen on too"
+        );
+        thinking.heard = true;
+        assert_eq!(thinking.due(Some(THREAD), later), Due::No);
+        thinking.heard = false;
+        thinking.held = true;
+        assert_eq!(thinking.due(Some(THREAD), later), Due::No);
+        thinking.held = false;
+        thinking.when = None;
+        assert_eq!(thinking.due(Some(THREAD), later), Due::No);
+    }
+
+    #[test]
+    fn only_the_work_of_the_call_s_conversation_over_its_open_link_counts() {
+        let (start, later) = (Instant::now(), Instant::now() + Duration::from_secs(60));
+        let mut thinking = call(Some(When::Always));
+        thinking.works(1, "t1".into(), true, start);
+        assert_eq!(
+            thinking.due(Some("node|t2"), later),
+            Due::No,
+            "the call moved to another"
+        );
+        assert_eq!(thinking.due(None, later), Due::No);
+        // The link drops, and the call is resumed over another: it goes on. The old link's end, read late, is not the new one's.
+        thinking.unlinked(1);
+        assert_eq!(thinking.due(Some(THREAD), later), Due::No);
+        thinking.linked(2, "s1".into());
+        thinking.unlinked(1);
+        assert_eq!(thinking.due(Some(THREAD), later), Due::Now);
+        thinking.works(1, "t1".into(), false, later);
+        assert_eq!(thinking.due(Some(THREAD), later), Due::Now);
+        // Another call: what was known of the one before is not its.
+        thinking.linked(3, "s2".into());
+        assert_eq!(thinking.due(Some(THREAD), later), Due::No);
+    }
+
+    /// A player that writes down what is asked of it, and has stopped by itself when `stopped`.
     #[derive(Default)]
-    struct Recorder(Vec<String>);
+    struct Recorder {
+        asked: Vec<&'static str>,
+        stopped: bool,
+    }
 
     impl Player for Recorder {
-        fn start(&mut self, _: Cue, key: &str, _: &[u8]) -> Result<(), String> {
-            self.0.push(format!("start {key}"));
+        fn load(&mut self, _: &[u8]) -> Result<(), String> {
+            self.asked.push("load");
+            self.stopped = false;
             Ok(())
         }
 
-        fn stop(&mut self, _: Cue) {
-            self.0.push("stop".into());
+        fn sound(&mut self, on: bool) -> Result<(), String> {
+            self.asked.push(if on { "sound" } else { "silence" });
+            if self.stopped {
+                Err("stopped".into())
+            } else {
+                Ok(())
+            }
+        }
+
+        fn unload(&mut self) {
+            self.asked.push("unload");
         }
     }
 
-    impl Recorder {
-        fn took(&mut self) -> Vec<String> {
-            std::mem::take(&mut self.0)
-        }
-    }
-
-    const KEY: &str = "soft-heartbeat@0x1";
-
-    fn prepared() -> Prepared {
-        Prepared {
-            key: KEY.into(),
-            wav: vec![1, 2, 3],
-        }
-    }
-
-    fn unlocked() -> Lock {
-        Lock {
-            locked: false,
-            held: None,
-        }
-    }
-
-    const PLAYS: &str = "start soft-heartbeat@0x1";
-
     #[test]
-    fn only_a_start_asked_while_locked_waits_for_the_lock() {
-        assert_eq!(When::asked(Some(true)), When::WhileLocked);
-        // An older page's start, and the page's "always": at once.
-        assert_eq!(When::asked(None), When::Always);
-        assert_eq!(When::asked(Some(false)), When::Always);
-    }
-
-    #[test]
-    fn a_cue_for_the_lock_plays_from_each_lock_to_the_unlock_until_the_page_stops_it() {
-        let (mut lock, mut player, current) = (unlocked(), Recorder::default(), |_| true);
-        // The agent works with the app in front or behind, the screen on: nothing plays (what played stops).
-        lock.start(Cue::Thinking, prepared(), 1, When::WhileLocked, &mut player)
-            .unwrap();
-        assert_eq!(player.took(), ["stop"]);
-        // The phone locks: it plays; the system saying so again asks nothing.
-        assert_eq!(lock.changed(true, current, &mut player), Ok(true));
-        assert_eq!(player.took(), [PLAYS]);
-        assert_eq!(lock.changed(true, current, &mut player), Ok(false));
-        assert!(player.took().is_empty());
-        // Unlocked: it stops, and plays again at the next lock.
-        assert_eq!(lock.changed(false, current, &mut player), Ok(true));
-        assert_eq!(player.took(), ["stop"]);
-        assert_eq!(lock.changed(false, current, &mut player), Ok(false));
-        lock.changed(true, current, &mut player).unwrap();
-        assert_eq!(player.took(), [PLAYS]);
-        // The page's stop (the agent's answer, the setting, the call's end): it stops, and no lock plays it any more.
-        lock.stop(Cue::Thinking, &mut player);
-        assert_eq!(player.took(), ["stop"]);
-        lock.changed(false, current, &mut player).unwrap();
-        lock.changed(true, current, &mut player).unwrap();
-        assert!(player.took().is_empty());
-    }
-
-    #[test]
-    fn a_cue_for_the_lock_started_with_the_screen_locked_plays_at_once() {
-        let (mut lock, mut player) = (unlocked(), Recorder::default());
-        assert_eq!(
-            lock.changed(true, |_| true, &mut player),
-            Ok(false),
-            "nothing held"
-        );
-        lock.start(Cue::Thinking, prepared(), 1, When::WhileLocked, &mut player)
-            .unwrap();
-        assert_eq!(player.took(), [PLAYS]);
-    }
-
-    #[test]
-    fn a_cue_that_plays_at_once_is_none_of_the_lock_s() {
-        let (mut lock, mut player, current) = (unlocked(), Recorder::default(), |_| true);
-        // "Always": at once, and neither a lock nor an unlock touches it.
-        lock.start(Cue::Thinking, prepared(), 1, When::Always, &mut player)
-            .unwrap();
-        assert_eq!(player.took(), [PLAYS]);
-        lock.changed(true, current, &mut player).unwrap();
-        lock.changed(false, current, &mut player).unwrap();
-        assert!(player.took().is_empty());
-        // The setting turned to "only with the screen off" while it plays, the screen on: it stops until the lock.
-        lock.start(Cue::Thinking, prepared(), 2, When::WhileLocked, &mut player)
-            .unwrap();
-        assert_eq!(player.took(), ["stop"]);
-        // And back to "always" while locked: it plays, and the unlock leaves it playing.
-        lock.changed(true, current, &mut player).unwrap();
-        player.took();
-        lock.start(Cue::Thinking, prepared(), 3, When::Always, &mut player)
-            .unwrap();
-        lock.changed(false, current, &mut player).unwrap();
-        assert_eq!(player.took(), [PLAYS]);
-    }
-
-    #[test]
-    fn a_held_cue_asked_for_no_more_plays_at_no_lock() {
-        let (mut lock, mut player) = (unlocked(), Recorder::default());
-        lock.start(Cue::Thinking, prepared(), 1, When::WhileLocked, &mut player)
-            .unwrap();
-        player.took();
-        // A call's end, or the page's stop, moved the ticket on: its stop is on its way to the main thread.
-        assert_eq!(
-            lock.changed(true, |ticket| ticket != 1, &mut player),
-            Ok(false)
-        );
-        assert!(player.took().is_empty());
+    fn the_player_is_loaded_ahead_of_the_sound_and_made_anew_after_an_interruption() {
+        let mut speaker = Speaker {
+            player: Recorder::default(),
+            loaded: None,
+            on: false,
+        };
+        let took = |speaker: &mut Speaker<Recorder>| std::mem::take(&mut speaker.player.asked);
+        let loop_of = |key: &str| {
+            Some(Arc::new(Prepared {
+                key: key.into(),
+                wav: vec![1],
+            }))
+        };
+        speaker.again().unwrap();
+        assert!(took(&mut speaker).is_empty(), "nothing to play again");
+        speaker.load(loop_of("a")).unwrap();
+        speaker.sound(true).unwrap();
+        assert_eq!(took(&mut speaker), ["load", "sound"]);
+        // An interruption's end, and another sound chosen, while it is heard: it goes on.
+        speaker.again().unwrap();
+        speaker.load(loop_of("b")).unwrap();
+        assert_eq!(took(&mut speaker), ["load", "sound", "load", "sound"]);
+        speaker.sound(false).unwrap();
+        speaker.again().unwrap();
+        assert_eq!(took(&mut speaker), ["silence", "load"]);
+        // It stopped by itself meanwhile: made anew when it is to be heard.
+        speaker.player.stopped = true;
+        speaker.sound(true).unwrap();
+        assert_eq!(took(&mut speaker), ["sound", "load", "sound"]);
+        speaker.load(None).unwrap();
+        assert_eq!(took(&mut speaker), ["unload"]);
+        assert!(!speaker.on);
     }
 
     #[test]
