@@ -264,31 +264,43 @@ struct StateLine: View {
         ViewThatFits(in: .horizontal) {
             HStack(spacing: 6) {
                 icon.accessibilityHidden(true)
-                label
-                    .font(DMSans.font(size, 650))
-                    .foregroundStyle(palette.text)
-                    .line(lineHeight)
+                HStack(spacing: 0) {
+                    Text(state.words.state)
+                        .font(DMSans.font(size, 650))
+                        .foregroundStyle(palette.text)
+                        .line(lineHeight)
+                    if since != nil {
+                        // The gallery's 6-pt gap: an en space (7.5 pt at 15, 7 at 14), the closest a run of text has.
+                        Text("\u{2002}· ")
+                            .font(DMSans.font(size, 600))
+                            .foregroundStyle(palette.text2)
+                            .line(lineHeight)
+                            .accessibilityHidden(true)
+                    }
+                    time
+                }
+                .accessibilityElement(children: .combine)
             }
             HStack(spacing: 6) {
                 icon.accessibilityElement(children: .ignore).accessibilityLabel(state.words.state)
-                time?.font(DMSans.font(size, 600)).foregroundStyle(palette.text2).line(lineHeight)
+                time
             }
         }
     }
 
     private var icon: some View { StateGlyph(phase: state.phase, dark: palette.dark, size: lineHeight) }
 
-    private var label: Text {
-        guard let time else { return Text(state.words.state) }
-        // The gallery's 6-pt gap: an en space (7.5 pt at 15, 7 at 14), the closest a run of text has.
-        return Text(state.words.state) + Text("\u{2002}")
-            + (Text("· ") + time).font(DMSans.font(size, 600)).foregroundColor(palette.text2)
-    }
+    private var since: Date? { state.phase == .working ? state.workingSince : nil }
 
-    /// Tabular digits, so "0:42" keeps its width as it counts.
-    private var time: Text? {
-        guard state.phase == .working, let since = state.workingSince else { return nil }
-        return Text(since, style: .timer).monospacedDigit()
+    /// The timer, in the room of its widest: in a Live Activity a timer asks for all the width there is, and the word would never
+    /// fit beside it. Tabular digits, so "0:42" keeps its width as it counts.
+    @ViewBuilder private var time: some View {
+        if let since {
+            Text("0:00:00").monospacedDigit().line(lineHeight).hidden()
+                .overlay(alignment: .leading) { Text(since, style: .timer).monospacedDigit().line(lineHeight) }
+                .font(DMSans.font(size, 600))
+                .foregroundStyle(palette.text2)
+        }
     }
 }
 
