@@ -45,7 +45,7 @@ talks to, and how to reach it, comes from pairing alone. A standalone static dep
   microphone: the app owns it.
 - The voice call: `host.voice`'s seam on the probe page, and a call on the engine's real models through the app's
   adapter, recorded speech in and a spoken reply out (`shared/core/src/voice/models/engine/tests.rs`).
-- A node on loopback is reached cross-origin from the interface's window, `Origin: tauri://localhost`, preflight and
+- A node on loopback, the only one the page asks itself, is reached cross-origin from the interface's window, `Origin: tauri://localhost`, preflight and
   device token included (probe page, fake node).
 - Restarting as an installed update does, and quitting, with whisper.cpp's Metal build loaded (probe page): each
   process releases every model before `exit()`, runs the C++ static destructors to their end, and ends with status

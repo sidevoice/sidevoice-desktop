@@ -11,7 +11,8 @@
   "app": {
     "windows": [],
     "security": {
-      "csp": null
+      "csp": "connect-src 'self' tauri: http://tauri.localhost ipc: http://ipc.localhost data: blob:",
+      "dangerousDisableAssetCspModification": true
     }
   },
   "bundle": {

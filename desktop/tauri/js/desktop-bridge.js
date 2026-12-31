@@ -563,8 +563,8 @@
        *  not register its own Media Session handlers (both would toggle the microphone on one click). Elsewhere the page
        *  does. */
       ...(mediaOwned === true ? { presence: Object.freeze({ media: "app" }) } : {}),
-      /** The webview sends plain http to a private address; to whom, and with whose consent, is the page's policy. */
-      reach: Object.freeze({ plainHttpPrivate: true }),
+      // What the page asks of a paired machine, which the app sends and checks (docs/BRIDGE.md -> "The machine requests").
+      machines: members.machines(),
       // This computer's own core, on every OS (core `bridge` always says so).
       ...(localHostOffered === true ? { localHost: Object.freeze(localHost()) } : {}),
       // Private pairings and the reset are available on every desktop platform; the uninstall only where the app can

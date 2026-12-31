@@ -35,6 +35,8 @@ pub const COMMANDS: &[&str] = &[
     "call_link_close",
     "call_link_since",
     "call_link_forget",
+    "machine_request",
+    "machine_cancel",
     "microphone",
     "crash_reports",
     "bridge_level",

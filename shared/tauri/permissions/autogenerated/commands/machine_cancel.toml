@@ -1,0 +1,13 @@
+# Automatically generated - DO NOT EDIT!
+
+"$schema" = "../../schemas/schema.json"
+
+[[permission]]
+identifier = "allow-machine-cancel"
+description = "Enables the machine_cancel command without any pre-configured scope."
+commands.allow = ["machine_cancel"]
+
+[[permission]]
+identifier = "deny-machine-cancel"
+description = "Denies the machine_cancel command without any pre-configured scope."
+commands.deny = ["machine_cancel"]

@@ -287,7 +287,7 @@ function wakingWindow() {
 test("the call link opens the app's socket for the page, sends in order and hands on the room's frames once each", async () => {
   const { transport, calls, channels } = fakeTransport();
   const link = makeMembers(wakingWindow().win, transport).callLink();
-  const socket = link.open("wss://core.example/api/presentation/ws", ["sidevoice", "sidevoice.token.t"]);
+  const socket = link.open("wss://core.example/api/presentation/ws", ["sidevoice", "sidevoice.token.t"], "the-fingerprint");
   const seen = [];
   socket.onopen = () => { seen.push("open"); socket.send("hello"); };
   socket.onmessage = (event) => seen.push(event.data);
@@ -297,7 +297,7 @@ test("the call link opens the app's socket for the page, sends in order and hand
   await flush();
   const [command, args] = calls[1];
   assert.equal(command, "call_link_open");
-  assert.deepEqual(args, { page: PAGE, key: args.key, url: "wss://core.example/api/presentation/ws",
+  assert.deepEqual(args, { page: PAGE, key: args.key, url: "wss://core.example/api/presentation/ws", machine: "the-fingerprint",
     protocols: ["sidevoice", "sidevoice.token.t"], language: "es-ES", events: args.events });
   const app = channelOf(calls, channels);
   app({ type: "open" });
@@ -323,7 +323,7 @@ test("a page that runs again asks the app for what came after the last frame it 
   let held = { readyState: 1, frames: [], close: null };
   const { transport, calls, channels } = fakeTransport((command) => (command === "call_link_since" ? held : undefined));
   const { win, fire } = wakingWindow();
-  const socket = makeMembers(win, transport).callLink().open("ws://10.0.0.2:10829/api/presentation/ws", []);
+  const socket = makeMembers(win, transport).callLink().open("wss://10.0.0.2:10829/api/presentation/ws", []);
   const seen = [];
   socket.onmessage = (event) => seen.push(event.data);
   socket.onclose = (event) => seen.push(`close ${event.code}`);
@@ -346,6 +346,37 @@ test("a page that runs again asks the app for what came after the last frame it 
   fire("pageshow");
   await flush();
   assert.equal(calls.filter(([name]) => name === "call_link_since").length, 2, "a closed link is asked nothing");
+});
+
+test("a request to a machine is the app's: what the page asks as it is, the answer, and the key of a failure", async () => {
+  let answer = () => ({ status: 204, headers: [], body: "" });
+  const { transport, calls } = fakeTransport((command, args) => (command === "machine_request" ? answer(args) : undefined));
+  const { request } = makeMembers(fakeWindow().win, transport).machines();
+  const asked = { url: "https://192.168.1.20:10829/api/device/pair", machine: "the-fingerprint", method: "POST",
+    headers: [["content-type", "application/json"]], body: "{}", timeout: 4000 };
+  assert.deepEqual(plain(await request(asked)), { status: 204, headers: [], body: "" });
+  const [, [command, args]] = calls;
+  assert.equal(command, "machine_request");
+  assert.deepEqual(args, { page: PAGE, key: args.key, request: asked });
+  answer = () => Promise.reject({ key: "machine_untrusted" });
+  await assert.rejects(request(asked), { key: "machine_untrusted" });
+});
+
+test("a request the page gives up is given up by the app", async () => {
+  let end;
+  const { transport, calls } = fakeTransport((command) =>
+    command === "machine_request" ? new Promise((_, reject) => { end = reject; }) : undefined);
+  const { request } = makeMembers(fakeWindow().win, transport).machines();
+  const giveUp = new AbortController();
+  const pending = request({ url: "https://192.168.1.20:10829/api/logs", machine: "f", timeout: 30000 }, giveUp.signal);
+  await flush();
+  giveUp.abort();
+  await flush();
+  const [, [, asked], [command, args]] = calls;
+  assert.equal(command, "machine_cancel");
+  assert.equal(args.key, asked.key);
+  end({ key: "machine_cancelled" });
+  await assert.rejects(pending, { key: "machine_cancelled" });
 });
 
 test("a link the app refuses to open says error, then an abnormal close", async () => {

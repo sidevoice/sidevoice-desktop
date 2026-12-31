@@ -7,8 +7,10 @@
 //   2. a cross-origin fetch with the secret: WebKit's own preflight, answered by the proxy, then the request,
 //      which reaches the core with the device token and the page's Origin;
 //   3. without the secret: 401 the page can read; a native-only route: 404;
-//   4. a WebSocket offering `sidevoice.token.<secret>`: 101, `sidevoice` agreed, a message echoed through the splice;
-//      without the secret: refused.
+//   4. the call's socket as the room opens it, the app's (`host.callLink`, no machine: this computer's own core), offering
+//      `sidevoice.token.<secret>`: 101 (the app takes only a subprotocol it offered), a message echoed through the splice;
+//      without the secret: refused;
+//   5. a WebSocket of the page's own: refused by the page's policy, secret or not (desktop/tauri/tauri.conf.json).
 //
 // Prints one line through debug_log: "local-host-flow ok …" or "local-host-flow error …". What a page cannot send
 // (a hostile, empty or `null` Origin, a wrong Host, no Origin) CI sends with curl.
@@ -19,14 +21,18 @@
   const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
   const describe = (error) => (error && (error.key ? error.key + ": " + error.message : error.message)) || String(error);
 
-  async function socket(url, protocols) {
+  /** What the socket `open` opens gives: the echo of a message, or how it was refused (by an event, or thrown at once). */
+  function socket(open) {
     return new Promise((resolve) => {
-      const ws = new WebSocket(url, protocols);
+      let ws;
+      try { ws = open(); } catch (error) { resolve("refused/" + error.name); return; }
       const done = (result) => { try { ws.close(); } catch (_) { /* closing */ } resolve(result); };
       const timer = setTimeout(() => done("timeout"), 15000);
       ws.onopen = () => ws.send("ping from the page");
-      ws.onmessage = (event) => { clearTimeout(timer); done("open/" + ws.protocol + "/" + event.data); };
+      ws.onmessage = (event) => { clearTimeout(timer); done("open/" + event.data); };
       ws.onerror = () => { clearTimeout(timer); done("refused"); };
+      // After an error, or an answer, this says nothing more: the first result stands.
+      ws.onclose = (event) => { clearTimeout(timer); done("closed/" + event.code); };
     });
   }
 
@@ -69,8 +75,10 @@
     facts.push("native_only=" + native.status);
 
     const ws = base.replace(/^http/, "ws") + "/api/browser/call";
-    facts.push("ws=" + (await socket(ws, ["sidevoice", "sidevoice.token." + pairing.token])).replace(/ /g, "_"));
-    facts.push("ws_no_secret=" + (await socket(ws, ["sidevoice", "sidevoice.token.guess"])));
+    const offered = ["sidevoice", "sidevoice.token." + pairing.token];
+    facts.push("ws=" + (await socket(() => host.callLink.open(ws, offered, null))).replace(/ /g, "_"));
+    facts.push("ws_no_secret=" + (await socket(() => host.callLink.open(ws, ["sidevoice", "sidevoice.token.guess"], null))));
+    facts.push("page_ws=" + (await socket(() => new WebSocket(ws, offered))));
     await say("ok " + facts.join(" "));
   })().catch((error) => say("error " + describe(error)));
 })();

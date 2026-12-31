@@ -404,8 +404,8 @@ pairing the proxy answers 503; without a core, 502.
   secret; the same attempts as the first user, as a control, do get through.
 - CI, macOS (probe build): the app with a temporary `HOME` against `local-host-ci core`; the bundled room's own page
   (`test/fixtures/local-host-flow.js`) sees `running` and the pairing, fetches through the proxy (WebKit's preflight,
-  then the request with the token swapped in), is refused without the secret and on native routes, and opens a
-  WebSocket through it; `curl` sends what a page cannot (hostile, missing, empty, `null` Origin; a wrong or rebound
+  then the request with the token swapped in), is refused without the secret and on native routes, opens the
+  call's socket through it as the room does (`host.callLink`) and none of its own (the page's policy); `curl` sends what a page cannot (hostile, missing, empty, `null` Origin; a wrong or rebound
   Host; no or a guessed secret).
 
 ## Native log reveal

@@ -400,8 +400,8 @@
       }),
       /** What a headset's presses do: the only shortcuts a phone has. */
       shortcuts: headset.host,
-      /** The webview sends plain http to a private address; to whom, and with whose consent, is the page's policy. */
-      reach: Object.freeze({ plainHttpPrivate: true }),
+      // What the page asks of a paired machine, which the app sends and checks (docs/BRIDGE.md -> "The machine requests").
+      machines: members.machines(),
       /** The app draws the call's own surfaces (iOS's Live Activity, Android's call notification) from the room's
        *  `callSurface`: the page publishes what costs it work (the stills, the spoken page) while `active()`, and hands
        *  the creatures' stills over here. */

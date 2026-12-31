@@ -23,7 +23,7 @@ fn allowed<R: Runtime>(callers: &Callers<R>, webview: &Webview<R>) -> Result<(),
 /// The origin of the page asking, as its own websocket would send it (`tauri://localhost`, `http://tauri.localhost`): the
 /// link stands in for that socket, and the local host's proxy admits an upgrade only from an app origin. Written out by
 /// hand because a custom scheme's origin is opaque to the URL standard (`null`).
-fn page_origin<R: Runtime>(webview: &Webview<R>) -> Option<String> {
+pub(crate) fn page_origin<R: Runtime>(webview: &Webview<R>) -> Option<String> {
     let url = webview.url().ok()?;
     let host = url.host_str()?;
     Some(match url.port() {
@@ -32,8 +32,8 @@ fn page_origin<R: Runtime>(webview: &Webview<R>) -> Option<String> {
     })
 }
 
-/// Opens the call's socket to `url` with the subprotocols `protocols` (the core's and the device's token) and the page's
-/// `language` as `Accept-Language`. Answers at once; the link tells over `events` whether it opened (`open`, or `error`
+/// Opens the call's socket to `url`, of the paired `machine` (its fingerprint), with the subprotocols `protocols` (the
+/// core's and the device's token) and the page's `language` as `Accept-Language`. Answers at once; the link tells over `events` whether it opened (`open`, or `error`
 /// then `close`), the room's frames (`message`, numbered) and how it ended (`close`).
 #[tauri::command]
 #[allow(clippy::too_many_arguments, reason = "a command's arguments are the page's, one each")]
@@ -44,12 +44,13 @@ pub async fn call_link_open<R: Runtime>(
     page: PageGeneration,
     key: String,
     url: String,
+    machine: Option<String>,
     protocols: Vec<String>,
     language: Option<String>,
     events: Channel<Value>,
 ) -> Result<(), Refusal> {
     allowed(&callers, &webview)?;
-    let request = LinkRequest { url, protocols, language, origin: page_origin(&webview) };
+    let request = LinkRequest { url, machine, protocols, language, origin: page_origin(&webview) };
     host.call_link_open(
         page,
         key,

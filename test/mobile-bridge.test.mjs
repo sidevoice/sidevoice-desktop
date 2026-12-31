@@ -48,12 +48,12 @@ for (const origin of ["tauri://localhost", "http://tauri.localhost"]) {
     assert.equal(typeof api.snapshot, "function");
     assert.equal(typeof api.run, "function");
     const host = api.host;
-    assert.deepEqual(Object.keys(host).sort(), ["audioRoute", "build", "callLink", "callSurface", "codeScanner", "crashReports", "cue", "engine", "microphone", "pairings", "presence", "reach", "screen", "shortcuts", "voice"]);
+    assert.deepEqual(Object.keys(host).sort(), ["audioRoute", "build", "callLink", "callSurface", "codeScanner", "crashReports", "cue", "engine", "machines", "microphone", "pairings", "presence", "screen", "shortcuts", "voice"]);
     assert.equal(host.callSurface.active(), true, "the app draws the call's surfaces");
     for (const fn of ["still", "forget"]) assert.equal(typeof host.callSurface[fn], "function", fn);
     assert.equal(host.presence.media, "app");
     assert.deepEqual(Object.keys(host.presence).sort(), ["media", "screenAwake"]);
-    assert.equal(JSON.stringify(host.reach), JSON.stringify({ plainHttpPrivate: true }));
+    assert.equal(typeof host.machines.request, "function");
     for (const fn of ["catalogs", "install", "installed", "capabilities", "memory"]) assert.equal(typeof host.engine[fn], "function", fn);
     for (const fn of ["read", "write"]) assert.equal(typeof host.pairings[fn], "function", fn);
     assert.equal(typeof host.voice, "object");

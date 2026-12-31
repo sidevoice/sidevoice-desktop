@@ -17,7 +17,7 @@
 //! - **Lifecycle.** [`AppHost::page_changed`] when the page that owns the calls is gone (it answers the next page's number), and [`AppHost::close`] before the
 //!   process exits, bounded, so every model and device is released before the C++ libraries' static destructors run.
 //!
-//! The commands of each concern are in `app/voice.rs`, `app/engine.rs` and `app/call_link.rs`; they refuse as the bridge does
+//! The commands of each concern are in `app/voice.rs`, `app/engine.rs`, `app/call_link.rs` and `app/machines.rs`; they refuse as the bridge does
 //! (docs/BRIDGE.md → "Refusals").
 
 mod call_link;
@@ -25,6 +25,7 @@ mod downloads;
 mod engine;
 mod inputs;
 mod keychain;
+mod machines;
 #[cfg(test)]
 mod tests;
 mod voice;
@@ -47,6 +48,7 @@ use crate::engine::{Jobs, NativeEngines};
 use crate::voice::host::{LaneAudio, Refusal, VoiceState};
 
 pub use keychain::Keychain;
+pub use machines::MachineRequest;
 pub use voice::AudioChoice;
 
 /// How often the devices are listed to tell the page when they change: the system tells cpal of no change.
@@ -169,6 +171,8 @@ struct Inner<A: LaneAudio> {
     loads: Mutex<Vec<JoinHandle<()>>>,
     /// The call links the pages opened (`call_link`), closed with their page.
     links: crate::call_link::CallLinks,
+    /// The pages' requests to paired machines on their way (`machines`).
+    requests: machines::Running,
     /// The task that tells the page when the devices change, from the first time the page asks for them.
     watcher: Mutex<Option<JoinHandle<()>>>,
 }
@@ -222,6 +226,7 @@ impl<A: LaneAudio> AppHost<A> {
             voice,
             engines,
             links,
+            requests: machines::Running::default(),
             jobs: Arc::default(),
             downloads,
             inputs,

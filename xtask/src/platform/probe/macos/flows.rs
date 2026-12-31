@@ -52,7 +52,7 @@ const REFUSALS: &[(&str, &str, &[&str])] = &[
 
 /// What the bundled page's run of test/fixtures/local-host-flow.js must report: running, the pairing object,
 /// preflight → authenticated fetch with the token swapped in and its Origin kept, 401 without the secret, 404 for
-/// native's own routes, a WebSocket spliced and refused.
+/// native's own routes, the call's socket (the app's) spliced and refused, and one of the page's own refused by its policy.
 const LOCAL_HOST_FACTS: &[&str] = &[
     "version=2",
     "state=running/api=1",
@@ -62,8 +62,9 @@ const LOCAL_HOST_FACTS: &[&str] = &[
     "fetch=200/device/tauri://localhost/the_bundled_page",
     "no_secret=401",
     "native_only=404",
-    "ws=open/sidevoice/ping_from_the_page",
+    "ws=open/ping_from_the_page",
     "ws_no_secret=refused",
+    "page_ws=refused",
 ];
 
 /// `probe local-host`: the local host from the bundled page, in the probe app: a stand-in core on its published socket

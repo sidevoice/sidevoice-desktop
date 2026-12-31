@@ -1131,12 +1131,12 @@ test("presence is offered only where the app owns the system's media", () => {
   for (const none of [undefined, false, null, "native", "__SIDEVOICE_MEDIA__"]) assert.equal(presence(none), undefined, String(none));
 });
 
-test("the webview sends plain http to a private address, and says so on every OS", () => {
+test("the app sends the page's requests to a machine, on every OS", () => {
   const install = loadFactory();
   for (const origin of ["tauri://localhost", "http://tauri.localhost"]) {
-    const { reach } = install(fakeWindow(origin).win, origin).host;
-    assert.deepEqual(plain(reach), { plainHttpPrivate: true }, origin);
-    assert.ok(Object.isFrozen(reach));
+    const { machines } = install(fakeWindow(origin).win, origin).host;
+    assert.equal(typeof machines.request, "function", origin);
+    assert.ok(Object.isFrozen(machines));
   }
 });
 
@@ -1408,11 +1408,11 @@ test("the host's keys: updater only where the app can update itself, build alway
   // A dev build, a .deb, a bare binary: the app passes false, and the page shows nothing to update.
   for (const offered of [undefined, false, "__SIDEVOICE_UPDATER__", "true"]) {
     const api = install(fakeWindow(ORIGIN).win, ORIGIN, null, false, false, offered, { channel: "nightly", version: "0.4.0" });
-    assert.deepEqual(Object.keys(api.host).sort(), ["appLog", "build", "callControls", "callLink", "crashReports", "engine", "mediaDuck", "microphone", "muteShortcut", "pairings", "reach", "reset", "screen", "shortcuts"], String(offered));
+    assert.deepEqual(Object.keys(api.host).sort(), ["appLog", "build", "callControls", "callLink", "crashReports", "engine", "machines", "mediaDuck", "microphone", "muteShortcut", "pairings", "reset", "screen", "shortcuts"], String(offered));
     api.updaterEvent({ state: "idle" }); // nothing listens, nothing breaks
   }
   const api = install(fakeWindow(ORIGIN).win, ORIGIN, true, true, true, true, { channel: "release", version: "0.4.0" });
-  assert.deepEqual(Object.keys(api.host).sort(), ["appLog", "build", "callControls", "callLink", "crashReports", "engine", "localHost", "mediaDuck", "microphone", "muteShortcut", "pairings", "presence", "reach", "reset", "screen", "shortcuts", "updater", "voice"]);
+  assert.deepEqual(Object.keys(api.host).sort(), ["appLog", "build", "callControls", "callLink", "crashReports", "engine", "localHost", "machines", "mediaDuck", "microphone", "muteShortcut", "pairings", "presence", "reset", "screen", "shortcuts", "updater", "voice"]);
   // The AppUpdater seam, exactly.
   assert.deepEqual(Object.keys(api.host.updater).sort(), ["cancel", "check", "download", "restart", "setMode", "settings", "status", "subscribe"]);
   assert.ok(Object.isFrozen(api.host.updater));

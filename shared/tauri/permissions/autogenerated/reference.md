@@ -556,6 +556,58 @@ Denies the engine_uninstall command without any pre-configured scope.
 <tr>
 <td>
 
+`sidevoice-shared-tauri:allow-machine-cancel`
+
+</td>
+<td>
+
+Enables the machine_cancel command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`sidevoice-shared-tauri:deny-machine-cancel`
+
+</td>
+<td>
+
+Denies the machine_cancel command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`sidevoice-shared-tauri:allow-machine-request`
+
+</td>
+<td>
+
+Enables the machine_request command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`sidevoice-shared-tauri:deny-machine-request`
+
+</td>
+<td>
+
+Denies the machine_request command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
 `sidevoice-shared-tauri:allow-microphone`
 
 </td>
