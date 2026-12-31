@@ -20,6 +20,7 @@ mod crash_reports;
 mod engine;
 pub mod headset;
 pub mod js;
+pub mod links;
 mod machines;
 pub mod messages;
 mod microphone;

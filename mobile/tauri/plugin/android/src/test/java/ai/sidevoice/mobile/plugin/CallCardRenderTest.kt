@@ -6,11 +6,16 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.Rect
 import android.view.View
+import android.view.ViewGroup
 import android.widget.FrameLayout
 import android.widget.RemoteViews
+import android.widget.TextView
 import androidx.core.app.NotificationCompat
 import androidx.test.core.app.ApplicationProvider
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -83,7 +88,68 @@ class CallCardRenderTest {
         assertTrue(out.listFiles()!!.isNotEmpty())
     }
 
-    private fun render(card: CallCard, name: String, headphones: Boolean) {
+    /**
+     * The state's word in every language of the app (the page's words: sidevoice-web, i18n/locales), with headphones and without, on
+     * the design's phone and on the narrowest common one: whole, or not there (the icon alone), never cut.
+     */
+    @Test
+    fun stateWordsAreNeverCut() {
+        for ((screen, width) in listOf("+w412dp" to 380, "+w360dp" to 328)) {
+            RuntimeEnvironment.setQualifiers(screen)
+            for ((language, words) in LANGUAGES) for ((phase, word) in NAMED.zip(words)) for (headphones in listOf(true, false)) {
+                assertTrue(phase.named)
+                val card = card(phase, false).let { it.copy(words = it.words.copy(state = word, skip = words.last())) }
+                val name = "word-${phase.wire}-$language-$width-${if (headphones) "headphones" else "no-headphones"}"
+                for ((view, id) in render(card, null, headphones, width).zip(listOf(R.id.call_card_state, R.id.call_card_line_state))) {
+                    val text = view.findViewById<TextView>(id)
+                    if (text.visibility == View.VISIBLE) assertEquals("$name: cut", 0, text.layout.getEllipsisCount(0))
+                    if (id == R.id.call_card_state && width == 380 && !headphones) {
+                        assertEquals("$name: the word is missing", View.VISIBLE, text.visibility)
+                    }
+                }
+            }
+        }
+        // A title short enough leaves the collapsed card room for the word.
+        RuntimeEnvironment.setQualifiers("+w412dp")
+        val short = render(card(CallCard.Phase.SPEAKING, false).copy(title = "Landing"), "short-title", headphones = true)
+        assertEquals(View.VISIBLE, short[1].findViewById<View>(R.id.call_card_line_state).visibility)
+    }
+
+    /** The person's pill: the same place in the middle of the notification in its three states, in a card of one height, and a × that
+     *  answers to 48 dp, all of them reachable and none of them mute's. */
+    @Test
+    fun thePillIsInTheMiddle() {
+        for ((screen, width) in listOf("+w412dp" to 380, "+w360dp" to 328)) {
+            RuntimeEnvironment.setQualifiers(screen)
+            val density = ApplicationProvider.getApplicationContext<Context>().resources.displayMetrics.density
+            val heights = CallCard.Phase.values().map { render(card(it, false), null, headphones = true, width)[0].height }.toSet()
+            assertEquals("the card changes height", 1, heights.size)
+            for (phase in listOf(CallCard.Phase.LISTENING, CallCard.Phase.TRANSCRIBING, CallCard.Phase.SAID)) {
+                val view = render(card(phase, false), null, headphones = true, width)[0]
+                val pill = view.bounds(R.id.call_card_pill)
+                assertEquals("${phase.wire}: off the middle", width / 2f, pill.exactCenterX() / density, 0.5f)
+                if (phase == CallCard.Phase.SAID) continue
+                val cancel = view.bounds(R.id.call_card_cancel)
+                assertEquals(48f, cancel.width() / density, 0.5f)
+                assertEquals(48f, cancel.height() / density, 0.5f)
+                assertTrue(cancel.contains(view.bounds(R.id.call_card_pill_cancel)))
+                assertFalse(Rect.intersects(cancel, view.bounds(R.id.call_card_mute)))
+                // A touch reaches a view only inside each of its parents.
+                var parent = view.findViewById<View>(R.id.call_card_cancel).parent
+                while (parent is View && parent !== view) {
+                    assertTrue("cut by a parent", view.bounds(parent as View).contains(cancel))
+                    parent = parent.parent
+                }
+            }
+        }
+    }
+
+    private fun View.bounds(id: Int): Rect = bounds(findViewById<View>(id))
+
+    private fun View.bounds(child: View): Rect = Rect(0, 0, child.width, child.height).also { (this as ViewGroup).offsetDescendantRectToMyCoords(child, it) }
+
+    /** The card's expanded and collapsed views, laid out, and drawn to PNG if they have a [name]. */
+    private fun render(card: CallCard, name: String?, headphones: Boolean, width: Int = 380): List<View> {
         val context: Context = ApplicationProvider.getApplicationContext()
         val route = if (headphones) CallCardViews.Route(CallCardViews.Output.HEADPHONES, name = "AirPods Pro") else null
         val intents = CallCardViews.Intents(null, null, null, null, null, null)
@@ -95,8 +161,7 @@ class CallCardRenderTest {
             .setCustomContentView(views.collapsed())
             .setCustomBigContentView(views.expanded())
             .build()
-        save(notification, "$name-expanded", collapsed = false)
-        save(notification, "$name-collapsed", collapsed = true)
+        return listOf(save(notification, name?.let { "$it-expanded" }, collapsed = false, width), save(notification, name?.let { "$it-collapsed" }, collapsed = true, width))
     }
 
     private fun publicVersion(): Notification {
@@ -108,8 +173,8 @@ class CallCardRenderTest {
             .build()
     }
 
-    /** The notification as the platform's template draws it, on the shade's colour, 380 dp wide (the design's width). */
-    private fun save(notification: Notification, name: String, collapsed: Boolean) {
+    /** The notification as the platform's template draws it, on the shade's colour, [dp] wide (the design's 380); only laid out without a [name]. */
+    private fun save(notification: Notification, name: String?, collapsed: Boolean, dp: Int = 380): View {
         val context: Context = ApplicationProvider.getApplicationContext()
         val builder = Notification.Builder.recoverBuilder(context, notification)
         val remote: RemoteViews = if (collapsed) builder.createContentView() else builder.createBigContentView()
@@ -117,9 +182,10 @@ class CallCardRenderTest {
         val view = remote.apply(context, parent)
         parent.addView(view)
         val density = context.resources.displayMetrics.density
-        val width = (380 * density).toInt()
+        val width = (dp * density).toInt()
         parent.measure(View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.AT_MOST))
         parent.layout(0, 0, parent.measuredWidth, parent.measuredHeight)
+        if (name == null) return parent
         val bitmap = Bitmap.createBitmap(parent.measuredWidth, parent.measuredHeight.coerceAtLeast(1), Bitmap.Config.ARGB_8888)
         val canvas = Canvas(bitmap)
         canvas.drawColor(if (night(context)) SHADE_DARK else SHADE_LIGHT)
@@ -131,6 +197,7 @@ class CallCardRenderTest {
         } finally {
             bitmap.recycle()
         }
+        return parent
     }
 
     private fun night(context: Context): Boolean =
@@ -169,7 +236,7 @@ class CallCardRenderTest {
     private companion object {
         val PHASES = listOf(
             CallCard.Phase.IDLE, CallCard.Phase.LISTENING, CallCard.Phase.TRANSCRIBING, CallCard.Phase.WORKING,
-            CallCard.Phase.SPEAKING, CallCard.Phase.HOLDING, CallCard.Phase.OFFLINE,
+            CallCard.Phase.SPEAKING, CallCard.Phase.HOLDING, CallCard.Phase.OFFLINE, CallCard.Phase.SAID,
         )
         /** The page's words in Spanish, as the design's renders show them. */
         val STATES = mapOf(
@@ -180,6 +247,23 @@ class CallCardRenderTest {
             CallCard.Phase.SPEAKING to "Hablando",
             CallCard.Phase.HOLDING to "No puede recibir",
             CallCard.Phase.OFFLINE to "Desconectada",
+            // Your words just sent: the page has no word for them.
+            CallCard.Phase.SAID to "",
+        )
+        val NAMED = listOf(CallCard.Phase.IDLE, CallCard.Phase.WORKING, CallCard.Phase.SPEAKING, CallCard.Phase.HOLDING, CallCard.Phase.OFFLINE)
+        /** Each language's words for [NAMED], then skip. */
+        val LANGUAGES = mapOf(
+            "es" to listOf("En reposo", "Trabajando", "Hablando", "No puede recibir", "Desconectada", "Saltar"),
+            "en" to listOf("Resting", "Working", "Speaking", "Can't receive", "Offline", "Skip"),
+            "de" to listOf("Ruht", "Arbeitet", "Spricht", "Kein Empfang", "Offline", "Überspringen"),
+            "fr" to listOf("Au repos", "Au travail", "Parle", "Ne peut pas recevoir", "Hors ligne", "Passer"),
+            "hi" to listOf("आराम कर रहा है", "काम कर रहा है", "बोल रहा है", "संदेश नहीं ले सकता", "ऑफ़लाइन", "छोड़ें"),
+            "it" to listOf("A riposo", "Al lavoro", "Sta parlando", "Non può ricevere", "Offline", "Salta"),
+            "ja" to listOf("休止中", "作業中", "発話中", "受信できません", "オフライン", "スキップ"),
+            "ko" to listOf("쉬는 중", "작업 중", "말하는 중", "받을 수 없음", "오프라인", "건너뛰기"),
+            "pl" to listOf("W spoczynku", "Pracuje", "Mówi", "Nie może odbierać", "Rozłączona", "Pomiń"),
+            "pt-BR" to listOf("Descansando", "Trabalhando", "Falando", "Não pode receber", "Offline", "Pular"),
+            "zh-Hans" to listOf("空闲", "工作中", "正在说话", "无法接收", "离线", "跳过"),
         )
         /** The design's notification panel: rgba(247, 242, 250, .94) and rgba(43, 41, 48, .94), opaque here. */
         val SHADE_LIGHT = Color.rgb(247, 242, 250)

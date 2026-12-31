@@ -38,27 +38,35 @@ public struct LockCard: View {
                         .frame(maxWidth: .infinity, alignment: .leading)
                         if state.route != nil {
                             ActionButton(action: .route) {
-                                RoundButtonFace(symbol: routeSymbol, size: 30, glyph: 16, fill: palette.button, ink: palette.text2)
+                                RoundButtonFace(size: 30, fill: palette.button, ink: palette.text2) {
+                                    RouteIcon(route: state.route, size: 16)
+                                }
                             }
                             .accessibilityLabel(state.routeLabel)
                             .padding(.top, -2)
                         }
                     }
                     // The state, and at its end the action it offers; 28 pt in every state, so the card keeps its height.
-                    // The state gives way (an ellipsis), never the action. Your words have no state line: nothing of what
-                    // the call does under them shows (D-LA-SAID-PRECEDENCE), and they are never on the Lock Screen
-                    // (D-LA-NO-TEXT-LOCKED).
+                    // In the person's turn and while their words are sent, nothing here: the pill, over the row below.
                     HStack(spacing: 8) {
-                        if state.phase != .said {
-                            StateLine(state: state, dark: palette.dark, size: 15, lineHeight: 22.05)
+                        if state.phase.named {
+                            StateLine(state: state, palette: palette, size: 15, lineHeight: 22.05)
+                            Spacer(minLength: 0)
+                            SkipPill(state: state, fill: palette.button, ink: palette.text, reduced: reduced)
                         }
-                        Spacer(minLength: 0)
-                        StateAction(state: state, fill: palette.button, ink: palette.text, reduced: reduced)
                     }
                     .frame(height: 28)
                 }
             }
             .frame(height: 73.09, alignment: .top)
+            // The pill, in the middle of the card, over the state's row, 4 pt above the buttons. One view in its three states
+            // (they speak, it is transcribed, it is sent), so each turns into the next. Your words themselves are never on the
+            // Lock Screen (D-LA-NO-TEXT-LOCKED), nor what the call does under them (D-LA-SAID-PRECEDENCE).
+            .overlay(alignment: .bottom) {
+                if !state.phase.named {
+                    VoicePill(state: state, palette: palette).offset(y: 8)
+                }
+            }
             HStack(spacing: 8) {
                 // A button never ends in an ellipsis: its label whole, or its glyph alone (same colours, same name).
                 ViewThatFits(in: .horizontal) {
@@ -68,9 +76,9 @@ public struct LockCard: View {
                     .accessibilityLabel(state.micOff ? state.words.unmute : state.words.mute)
                     ActionButton(action: .mute) {
                         RoundButtonFace(
-                            symbol: state.micOff ? "mic.slash.fill" : "mic.fill", size: 40, glyph: 17,
-                            fill: state.micOff ? Ink.mutedFill : palette.button,
-                            ink: state.micOff ? Ink.mutedInk : palette.text)
+                            size: 40, fill: state.micOff ? palette.mutedFill : palette.button,
+                            ink: state.micOff ? palette.mutedInk : palette.text
+                        ) { (state.micOff ? AppIcon.micOff : .mic).image(19) }
                     }
                     .accessibilityLabel(state.micOff ? state.words.unmute : state.words.mute)
                 }
@@ -78,7 +86,7 @@ public struct LockCard: View {
                 OthersStack(state: state, palette: palette)
                 // Hang up never gives way.
                 ActionButton(action: .hangUp) {
-                    RoundButtonFace(symbol: "phone.down.fill", size: 40, glyph: 20, fill: Ink.hangUp, ink: .white)
+                    RoundButtonFace(size: 40, fill: Ink.hangUp, ink: .white) { AppIcon.hangUp.image(20) }
                 }
                 .accessibilityLabel(state.words.hangUp)
                 .fixedSize()
@@ -93,16 +101,12 @@ public struct LockCard: View {
     private var subtitle: String {
         [state.model, state.machine].filter { !$0.isEmpty }.joined(separator: " · ")
     }
-
-    private var routeSymbol: String {
-        state.route == .speaker ? "speaker.wave.2.fill" : "airpods"
-    }
 }
 
-/// The action the state offers, as a 28-pt pill (the Lock Screen's state line; Saltar under the island's reply): "Saltar"
-/// while the agent speaks, "Cancelar envío" during the person's turn, nothing otherwise. Its label is the page's, whole.
+/// "Saltar", while the agent speaks, as a 28-pt pill (the Lock Screen's state line; under the island's reply). Its label is the
+/// page's, whole.
 @available(iOS 16.1, *)
-struct StateAction: View {
+struct SkipPill: View {
     var state: CallState
     var fill: Color
     var ink: Color
@@ -110,13 +114,8 @@ struct StateAction: View {
 
     var body: some View {
         if state.phase == .speaking, state.canSkip {
-            ActionPill(action: .skip, label: state.words.skip, fill: fill, ink: ink, reduced: reduced) { SkipGlyph(size: 13) }
+            ActionPill(action: .skip, label: state.words.skip, fill: fill, ink: ink, reduced: reduced) { AppIcon.skip.image(14) }
                 .accessibilityLabel(state.words.skipName)
-        } else if state.phase == .listening || state.phase == .transcribing, state.canCancelSend {
-            ActionPill(action: .cancelSend, label: state.words.cancelSend, fill: fill, ink: ink, reduced: reduced) {
-                Image(systemName: "xmark").font(.system(size: 11, weight: .semibold))
-            }
-            .accessibilityLabel(state.words.cancelSend)
         }
     }
 }
@@ -151,7 +150,7 @@ struct ActionPill<Glyph: View>: View {
     }
 }
 
-/// Mute's pill: "Silenciar" on the neutral fill, or "Activar micrófono" in salmon while the mic is off.
+/// Mute's pill: "Silenciar" on the neutral fill, or "Activar micrófono" in the app's red while the mic is off.
 @available(iOS 16.1, *)
 struct MutePill: View {
     var state: CallState
@@ -160,19 +159,17 @@ struct MutePill: View {
     var reduced: Bool
 
     var body: some View {
-        let ink = micOff ? Ink.mutedInk : palette.text
-        let fill = micOff ? Ink.mutedFill : palette.button
+        let ink = micOff ? palette.mutedInk : palette.text
+        let fill = micOff ? palette.mutedFill : palette.button
         HStack(spacing: 6) {
-            Image(systemName: micOff ? "mic.slash.fill" : "mic.fill")
-                .font(.system(size: 15, weight: .semibold))
-                .frame(width: 17, height: 17)
+            (micOff ? AppIcon.micOff : .mic).image(17)
             Text(micOff ? state.words.unmute : state.words.mute)
                 .font(DMSans.font(14, 650))
                 .lineLimit(1)
                 .fixedSize()
                 .frame(height: 20.58)
         }
-        .foregroundStyle(reduced && micOff ? Ink.mutedFill : ink)
+        .foregroundStyle(ink)
         .padding(.leading, 12)
         .padding(.trailing, 15)
         .frame(height: 40)
@@ -232,7 +229,7 @@ public struct ExpandedBody: View {
         case .listening, .transcribing:
             // The speaking layout (the face and the glyph are the regions beside the camera): only your pill, in the
             // middle of what is under the camera row. No header.
-            VoicePill(state: state)
+            VoicePill(state: state, palette: .island)
                 .frame(maxWidth: .infinity)
                 .frame(height: Self.room)
         case .said:
@@ -248,22 +245,22 @@ public struct ExpandedBody: View {
                 HStack(spacing: 8) {
                     ActionButton(action: .mute) {
                         RoundButtonFace(
-                            symbol: state.micOff ? "mic.slash.fill" : "mic.fill", size: 36, glyph: 18,
-                            fill: state.micOff ? Ink.mutedFill : Palette.island.button,
-                            ink: state.micOff ? Ink.mutedInk : Palette.island.text)
+                            size: 36, fill: state.micOff ? Palette.island.mutedFill : Palette.island.button,
+                            ink: state.micOff ? Palette.island.mutedInk : Palette.island.text
+                        ) { (state.micOff ? AppIcon.micOff : .mic).image(19) }
                     }
                     .accessibilityLabel(state.micOff ? state.words.unmute : state.words.mute)
                     if state.route != nil {
                         ActionButton(action: .route) {
-                            RoundButtonFace(
-                                symbol: state.route == .speaker ? "speaker.wave.2.fill" : "airpods", size: 30, glyph: 15,
-                                fill: Palette.island.button, ink: Palette.island.text)
+                            RoundButtonFace(size: 30, fill: Palette.island.button, ink: Palette.island.text) {
+                                RouteIcon(route: state.route, size: 15)
+                            }
                         }
                         .accessibilityLabel(state.routeLabel)
                     }
                     Spacer(minLength: 0)
                     ActionButton(action: .hangUp) {
-                        RoundButtonFace(symbol: "phone.down.fill", size: 36, glyph: 20, fill: Ink.hangUp, ink: .white)
+                        RoundButtonFace(size: 36, fill: Ink.hangUp, ink: .white) { AppIcon.hangUp.image(20) }
                     }
                     .accessibilityLabel(state.words.hangUp)
                 }
@@ -289,7 +286,7 @@ struct ClosedHeader: View {
                     .font(DMSans.font(16, 700)).tracking(-0.16)
                     .foregroundStyle(palette.text)
                     .line(23.52)
-                StateLine(state: state, dark: true, size: 14, lineHeight: 20.58)
+                StateLine(state: state, palette: palette, size: 14, lineHeight: 20.58)
                     .padding(.top, 1.99)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -299,58 +296,49 @@ struct ClosedHeader: View {
     }
 }
 
-/// Your pill, under the camera row while you talk (scheme E's island): a small white rounded pill, 34 tall, 13 in at its
-/// start and 7 at its end, 9 between its parts, ink #1b1d24: the mic (13 pt), then a few bars while listening or the
-/// state ("Transcribiendo…", 14 pt, 600) while transcribing; Cancelar envío as a 20-pt × on a 10 % disc of the ink.
+/// The person's turn as the app's pill (sidevoice-web, TurnPill): its lines (`TurnLines`), and the × that takes the turn back,
+/// whose room stays while it cannot be. On the Lock Screen card, in the middle, the sent tick too, in the middle of the same pill:
+/// it never changes size, so nothing moves sideways as one state turns into the next. Under the camera row in the expanded island.
 @available(iOS 16.1, *)
 struct VoicePill: View {
     var state: CallState
-    static let ink = Color(hex: 0x1b1d24)
+    var palette: Palette
+    @Environment(\.isLuminanceReduced) private var reduced
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    static let height: CGFloat = 34
+    static let width: CGFloat = 79
+    /// The lines' middle and the ×'s, from the pill's.
+    private static let lines: CGFloat = -12.8
+    private static let cancel: CGFloat = 19
+    /// What the × answers to: the 44 pt a finger needs, out of the pill above, below and at its end. A point higher than the ×
+    /// itself, so it ends where the card's mute begins, 4 pt under the pill.
+    static let touch: CGFloat = 44
 
     var body: some View {
-        HStack(spacing: 9) {
-            Image(systemName: "mic.fill")
-                .font(.system(size: 11, weight: .semibold))
-                .frame(width: 13, height: 13)
-            if state.phase == .transcribing {
-                Text(state.words.state)
-                    .font(DMSans.font(14, 600))
-                    .lineLimit(1)
-                    .fixedSize()
-            } else {
-                PillBars()
-                    .foregroundStyle(Ink.voice(dark: false))
-            }
-            ActionButton(action: .cancelSend, enabled: state.canCancelSend) {
-                Image(systemName: "xmark")
-                    .font(.system(size: 9, weight: .bold))
-                    .frame(width: 20, height: 20)
-                    .background(Circle().fill(Self.ink.opacity(0.1)))
-            }
-            .accessibilityLabel(state.words.cancelSend)
+        ZStack {
+            Capsule().fill(reduced ? Color.clear : palette.pill)
+            TurnLines(phase: state.phase, size: 21)
+                .offset(x: state.phase == .said ? 0 : Self.lines)
+                .animation(reduceMotion || reduced ? nil : TurnLines.turning, value: state.phase)
+                .modifier(Named(name: state.name))
         }
-        .foregroundStyle(Self.ink)
-        .padding(.leading, 13)
-        .padding(.trailing, 7)
-        .frame(height: 34)
-        .background(Capsule().fill(Color.white))
-        .fixedSize()
-    }
-}
-
-/// The pill's bars: five, 2.5 wide every 4.5, 5 / 9 / 13 / 8 / 4 tall, centred in a 22 × 14 box; still, since a Live
-/// Activity cannot follow the voice. Brand purple, on the pill's white (the mic stays the ink).
-@available(iOS 16.1, *)
-struct PillBars: View {
-    static let heights: [CGFloat] = [5, 9, 13, 8, 4]
-
-    var body: some View {
-        HStack(spacing: 2) {
-            ForEach(Array(Self.heights.enumerated()), id: \.offset) { _, height in
-                RoundedRectangle(cornerRadius: 1.25).frame(width: 2.5, height: height)
+        .foregroundStyle(palette.pillInk)
+        .frame(width: Self.width, height: Self.height)
+        .overlay {
+            if state.personsTurn, state.canCancelSend {
+                ActionButton(action: .cancelSend) {
+                    AppIcon.cancel.image(17)
+                        .foregroundStyle(palette.pillInk)
+                        .offset(y: 1)
+                        .frame(width: Self.touch, height: Self.touch)
+                        .contentShape(Rectangle())
+                }
+                .accessibilityLabel(state.words.cancelSend)
+                .fixedSize()
+                .offset(x: Self.cancel, y: -1)
             }
         }
-        .frame(width: 22, height: 14)
     }
 }
 
@@ -368,7 +356,7 @@ struct Reply: View {
                 ink: Palette.island.text)
                 .padding(.horizontal, ExpandedBody.bandInset)
             if state.canSkip {
-                StateAction(state: state, fill: Palette.island.button, ink: Palette.island.text)
+                SkipPill(state: state, fill: Palette.island.button, ink: Palette.island.text)
                     .padding(.trailing, ExpandedBody.skipInset)
             } else {
                 Color.clear.frame(height: 28)
@@ -400,8 +388,9 @@ public struct ExpandedLeading: View {
     }
 }
 
-/// Expanded, trailing: in the voice states, the state's glyph in its tone, 22 pt from the island's edge, centred on the
-/// creature's row: the mic while listening, the bars while transcribing and for your words, the speaker while speaking.
+/// Expanded, trailing: while the reply or your words fill the room below, the state's icon, 22 pt from the island's edge, centred
+/// on the creature's row. Not in the person's turn: its icon is in the pill below. With its word before it when the state
+/// says it (`Phase.named`) and it fits whole between the camera and the island's end.
 @available(iOS 16.1, *)
 public struct ExpandedTrailing: View {
     public var state: CallState
@@ -411,14 +400,32 @@ public struct ExpandedTrailing: View {
     }
 
     public static let inset: CGFloat = 22
+    /// The room from the camera (125 pt, 8 clear of it) to `inset`, on the narrowest island (371 pt).
+    static let room: CGFloat = 93
 
     public var body: some View {
-        if state.voiceLayout {
-            StateGlyph(phase: state.phase, size: 22)
-                .frame(height: ExpandedLeading.face)
-                .padding(.trailing, Self.inset)
+        if state.voiceLayout, !state.personsTurn {
+            Group {
+                if state.phase.named {
+                    ViewThatFits(in: .horizontal) {
+                        HStack(spacing: 5) {
+                            Text(state.words.state).font(DMSans.font(13, 650)).foregroundStyle(Palette.island.text)
+                                .lineLimit(1).fixedSize()
+                            icon.accessibilityHidden(true)
+                        }
+                        icon.modifier(Named(name: state.name))
+                    }
+                    .frame(width: Self.room, alignment: .trailing)
+                } else {
+                    icon.modifier(Named(name: state.name))
+                }
+            }
+            .frame(height: ExpandedLeading.face)
+            .padding(.trailing, Self.inset)
         }
     }
+
+    private var icon: some View { StateGlyph(phase: state.phase, size: 22) }
 }
 
 /// Compact, leading: the face, a 26-pt circle with the whole creature.
@@ -435,7 +442,7 @@ public struct CompactLeading: View {
     }
 }
 
-/// Compact, trailing: the state's glyph (none while idle), after a red mic-off glyph while the mic is off. No words: they
+/// Compact, trailing: the state's icon, after a red mic-off glyph while the mic is off. No words: they
 /// do not fit.
 @available(iOS 16.1, *)
 public struct CompactTrailing: View {
@@ -447,25 +454,20 @@ public struct CompactTrailing: View {
     }
 
     public var body: some View {
-        if (state.phase == .idle || state.phase == .said) && !state.mutedBadge {
-            EmptyView()
-        } else {
-            HStack(spacing: 6) {
-                if state.mutedBadge {
-                    Image(systemName: "mic.slash.fill")
-                        .font(.system(size: 15, weight: .semibold))
-                        .foregroundStyle(Ink.micOffGlyph)
-                        .frame(width: 18, height: 18)
-                }
-                StateGlyph(phase: state.phase)
+        HStack(spacing: 6) {
+            if state.mutedBadge {
+                AppIcon.micOff.image(18).foregroundStyle(Ink.micOffGlyph)
             }
-            .modifier(StillOnAlwaysOn(reduced: reduced))
-            .environment(\.locale, state.locale)
+            StateGlyph(phase: state.phase)
         }
+        .modifier(Named(name: state.islandName))
+        .modifier(StillOnAlwaysOn(reduced: reduced))
+        .environment(\.locale, state.locale)
     }
 }
 
-/// Minimal: the face (24, whole) in a 30-pt ring of 2 pt in the tone; the mic off as a 12-pt badge inside the circle.
+/// Minimal: the face (24, whole) in a 30-pt ring of 2 pt in the state's light, and the state's icon on a badge at its foot, so
+/// that the state is never the ring's colour alone (none while idle; offline strikes the face); the mic off as a badge opposite.
 @available(iOS 16.1, *)
 public struct MinimalFace: View {
     public var state: CallState
@@ -477,7 +479,7 @@ public struct MinimalFace: View {
     public var body: some View {
         let tone = Tone.of(state.phase, dark: true)
         ZStack {
-            Circle().strokeBorder(tone.fill, lineWidth: 2).frame(width: 34, height: 34)
+            Circle().strokeBorder(tone.light, lineWidth: 2).frame(width: 34, height: 34)
             RoundFace(state: state, size: 24)
         }
         .frame(width: 34, height: 34)
@@ -491,12 +493,32 @@ public struct MinimalFace: View {
                 .rotationEffect(.degrees(-45))
             }
         }
+        // The badges stay inside the island's circle (it clips anything outside).
         .overlay(alignment: .bottomTrailing) {
-            if state.mutedBadge {
-                // Inside the island's circle (it clips anything outside): centre at (27, 27) of the 36.67 box.
-                MicBadge(size: 12, glyph: 8, ring: .black, ringWidth: 1.5).offset(x: -2.33, y: -2.33)
+            if state.phase != .idle, state.phase != .offline {
+                // The lines are wider than the other icons: smaller, they stay inside their circle.
+                StateGlyph(phase: state.phase, size: state.personsTurn ? 9 : 11)
+                    .frame(width: 15, height: 15)
+                    .background(Circle().fill(Color.black))
+                    .offset(x: -1.5, y: -1.5)
             }
         }
+        .overlay(alignment: .bottomLeading) {
+            if state.mutedBadge {
+                MicBadge(size: 12, glyph: 8, ring: .black, ringWidth: 1.5).offset(x: 2.33, y: -2.33)
+            }
+        }
+        .modifier(Named(name: state.islandName))
+    }
+}
+
+/// One element for VoiceOver, named `name`; none while there is no word (the sent tick).
+@available(iOS 16.1, *)
+struct Named: ViewModifier {
+    var name: String
+
+    func body(content: Content) -> some View {
+        content.accessibilityElement(children: .ignore).accessibilityLabel(name).accessibilityHidden(name.isEmpty)
     }
 }
 

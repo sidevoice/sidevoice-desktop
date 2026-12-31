@@ -15,36 +15,39 @@ extension Color {
     }
 }
 
-/// A state's colour family: its ink (text, glyphs), its fill (the dot, the ring) and its soft fill.
+/// A state's two colours, the app's own (sidevoice-web, ui/styles/tokens.css): `icon`, what its icon is drawn in, and `light`, the
+/// light the app's stage puts round the creature for it (the tile's glow, the minimal's ring, the keyline). They differ only in the person's turn, whose icon is the app's pill (violet) under the stage's green light. The words
+/// are never tinted, as in the app.
 struct Tone {
-    var ink: Color
-    var fill: Color
-    var soft: Color
+    var icon: Color
+    var light: Color
 
-    /// The tone of `phase`, scheme E (the operator's, 2026-11-05): listening, transcribing and your words green, speaking
-    /// blue, working violet, can't receive amber, idle and offline greys. Light: the colour itself, its soft 14 % of it on
-    /// white; dark: 55 % (fill) and 50 % (ink) of it on white, its soft 30 % on #111 (the gallery's mix).
+    /// Light: the app's colour, but for the two whose icon would not reach 3:1 on a light card: can't
+    /// receive (#e0a82e, 1.9:1) takes the app's warning ink, idle (#b9b3c4, 1.9:1) the offline grey.
     static func of(_ phase: CallState.Phase, dark: Bool) -> Tone {
         switch phase {
         case .listening, .transcribing, .said:
-            return dark ? Tone(ink: Color(hex: 0x97dbbe), fill: Color(hex: 0x8dd7b7), soft: Color(hex: 0x1a4331))
-                : Tone(ink: Color(hex: 0x2fb67c), fill: Color(hex: 0x2fb67c), soft: Color(hex: 0xe2f5ed))
+            return Tone(icon: Palette(dark: dark).pillInk, light: Color(hex: dark ? 0x82d3b0 : 0x2fb67c))
         case .speaking:
-            return dark ? Tone(ink: Color(hex: 0x9ec5fe), fill: Color(hex: 0x94bffe), soft: Color(hex: 0x1e3658))
-                : Tone(ink: Color(hex: 0x3d8bfd), fill: Color(hex: 0x3d8bfd), soft: Color(hex: 0xe4efff))
+            return Tone(Color(hex: dark ? 0x8bb9fe : 0x3d8bfd))
         case .working:
-            return dark ? Tone(ink: Color(hex: 0xb5a7ec), fill: Color(hex: 0xae9eea), soft: Color(hex: 0x2c244d))
-                : Tone(ink: Color(hex: 0x6b4fd8), fill: Color(hex: 0x6b4fd8), soft: Color(hex: 0xeae6fa))
+            return Tone(Color(hex: dark ? 0xa695e8 : 0x6b4fd8))
         case .holding:
-            return dark ? Tone(ink: Color(hex: 0xf0d497), fill: Color(hex: 0xeecf8c), soft: Color(hex: 0x4f3e1a))
-                : Tone(ink: Color(hex: 0xe0a82e), fill: Color(hex: 0xe0a82e), soft: Color(hex: 0xfbf3e2))
+            return Tone(icon: Color(hex: dark ? 0xeccb82 : 0x9d5000), light: Color(hex: dark ? 0xeccb82 : 0xe0a82e))
         case .idle:
-            return dark ? Tone(ink: Color(hex: 0xdcd9e2), fill: Color(hex: 0xd9d5df), soft: Color(hex: 0x434247))
-                : Tone(ink: Color(hex: 0xb9b3c4), fill: Color(hex: 0xb9b3c4), soft: Color(hex: 0xf5f4f7))
+            return Tone(icon: Color(hex: dark ? 0xb9b3c4 : 0x8a8594), light: Color(hex: 0xb9b3c4))
         case .offline:
-            return dark ? Tone(ink: Color(hex: 0xc5c2ca), fill: Color(hex: 0xbfbcc4), soft: Color(hex: 0x353438))
-                : Tone(ink: Color(hex: 0x8a8594), fill: Color(hex: 0x8a8594), soft: Color(hex: 0xefeef0))
+            return Tone(Color(hex: 0x8a8594))
         }
+    }
+
+    init(icon: Color, light: Color) {
+        self.icon = icon
+        self.light = light
+    }
+
+    init(_ both: Color) {
+        self.init(icon: both, light: both)
     }
 }
 
@@ -59,20 +62,23 @@ struct Palette {
     /// The creature tile's background.
     var tile: Color { dark ? Color(hex: 0x2f2741) : Color(hex: 0xece4f7) }
 
+    /// Mute while the mic is off (the app's: `--sv-danger-soft`, `--sv-danger`).
+    var mutedFill: Color { dark ? Color(hex: 0x3a1a18) : Color(hex: 0xfbebee) }
+    var mutedInk: Color { dark ? Color(hex: 0xffb4ab) : Color(hex: 0xbc2d46) }
+    /// The person's pill (the app's: `--sv-accent-soft`, `--sv-accent-text`).
+    var pill: Color { dark ? Color(hex: 0x2b2645) : Color(hex: 0xeae7f6) }
+    var pillInk: Color { dark ? Color(hex: 0xc9bcf7) : Color(hex: 0x5b3db5) }
+
     static let island = Palette(dark: true)
 }
 
 enum Ink {
-    static let hangUp = Color(hex: 0xdc362e)
-    /// The mic muted (scheme E): the badge on the face.
+    /// Hang up (the app's `--sv-hang-up`).
+    static let hangUp = Color(hex: 0xe5475d)
+    /// The mic muted (the app's `--sv-state-muted-solid`): the badge on the face.
     static let muted = Color(hex: 0xe5484d)
-    static let mutedFill = Color(hex: 0xf9dedc)
-    static let mutedInk = Color(hex: 0x601410)
-    /// The compact island's mic-off glyph: the mic muted's dark ink (scheme E).
-    static let micOffGlyph = Color(hex: 0xf2a4a6)
-    /// Your voice's bars: the brand purple, the web's accent (`--sv-accent`: #4a2f6b light, #c9b6ec dark), whatever the phase's tone is.
-    static func voice(dark: Bool) -> Color { dark ? Color(hex: 0xc9b6ec) : Color(hex: 0x4a2f6b) }
-    static let disabled = 0.32
+    /// The compact island's mic-off glyph (the app's dark `--sv-state-muted`).
+    static let micOffGlyph = Color(hex: 0xef9194)
 }
 
 /// DM Sans (OFL), bundled: the variable font, at the gallery's weights (400, 550, 600, 650, 700) and its optical size.

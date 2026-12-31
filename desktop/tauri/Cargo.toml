@@ -55,7 +55,8 @@ getrandom = "0.3"
 # The app log file (src/lib.rs `open_log_file`): its rotating, size-capped file in the platform's log directory, fed by the subscriber. Built, never registered:
 # the page has no `log` command, only the shared plugin's `webview_log` (shared/tauri/js/webview-log.js).
 tauri-plugin-log = "2"
-# The system privacy pages, from Rust only: the opener plugin the app registers (the microphone's, sidevoice-shared-tauri).
+# The system privacy pages and the links outside the app, from Rust only: the opener plugin the app registers (the microphone's
+# page and the links are sidevoice-shared-tauri's).
 tauri-plugin-opener = "2"
 log = "0.4"
 # Per-crate error enum with stable codes for the log (src/error.rs, the logging guideline, section 6).

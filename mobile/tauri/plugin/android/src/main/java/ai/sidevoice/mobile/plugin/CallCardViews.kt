@@ -53,28 +53,24 @@ internal class CallCardViews(
 
     private val art = CallCardArt(context)
 
-    /** The expanded card: tile, three lines (the state's with its action: skip or cancel send), the audio switch; mute, the
+    /** The expanded card: tile, three lines (the state's with skip), the person's pill, the audio switch; mute, the
      *  stack and hang up. */
     fun expanded(): RemoteViews {
         val views = RemoteViews(context.packageName, R.layout.call_card)
         val tone = tone()
-        views.setImageViewBitmap(R.id.call_card_tile, art.tile(card.still?.let(stills), card.still?.k ?: 1.0, tone.fill, grey = card.phase == CallCard.Phase.OFFLINE, muted = card.muted && card.phase != CallCard.Phase.OFFLINE))
+        views.setImageViewBitmap(R.id.call_card_tile, art.tile(card.still?.let(stills), card.still?.k ?: 1.0, tone.light, grey = card.phase == CallCard.Phase.OFFLINE, muted = card.muted && card.phase != CallCard.Phase.OFFLINE))
         views.setTextViewText(R.id.call_card_title, title())
         views.setTextViewText(R.id.call_card_sub, card.sub)
         views.setViewVisibility(R.id.call_card_sub, if (card.sub.isEmpty()) View.GONE else View.VISIBLE)
-        val stated = card.words.state.isNotEmpty()
-        views.setTextViewText(R.id.call_card_state, card.words.state)
-        views.setTextColor(R.id.call_card_state, tone.ink)
-        views.setInt(R.id.call_card_dot, "setColorFilter", tone.fill)
-        views.setViewVisibility(R.id.call_card_dot, if (stated) View.VISIBLE else View.GONE)
+        views.setViewVisibility(R.id.call_card_state_icon, if (card.phase.named) View.VISIBLE else View.GONE)
+        state(views, R.id.call_card_state, R.id.call_card_state_icon, tone, word = card.phase.named && stateFits())
+        turn(views, tone)
         if (card.timed) {
             // The system's timer since the working phase began, on the device's clock: " · 1:42".
             val since = SystemClock.elapsedRealtime() - (System.currentTimeMillis() - card.workingSince!!)
             views.setChronometer(R.id.call_card_since, since, null, true)
-            for (id in listOf(R.id.call_card_since_dot, R.id.call_card_since)) {
-                views.setTextColor(id, withAlpha(tone.ink, SINCE_ALPHA))
-                views.setViewVisibility(id, View.VISIBLE)
-            }
+            views.setViewVisibility(R.id.call_card_since_dot, if (stateFits()) View.VISIBLE else View.GONE)
+            views.setViewVisibility(R.id.call_card_since, View.VISIBLE)
         } else {
             views.setChronometer(R.id.call_card_since, SystemClock.elapsedRealtime(), null, false)
             views.setViewVisibility(R.id.call_card_since_dot, View.GONE)
@@ -87,10 +83,11 @@ internal class CallCardViews(
                 R.id.call_card_route_icon,
                 when (route.output) {
                     Output.HEADPHONES -> R.drawable.ic_card_headphones
-                    Output.SPEAKER -> R.drawable.ic_card_speaker
+                    Output.SPEAKER -> R.drawable.ic_state_speaking
                     Output.EARPIECE -> R.drawable.ic_card_earpiece
                 },
             )
+            views.setInt(R.id.call_card_route_icon, "setColorFilter", color(R.color.call_card_text_secondary))
             views.setContentDescription(R.id.call_card_route, card.words.route.replace("{route}", route.name).ifEmpty { route.name })
             intents.route?.let { views.setOnClickPendingIntent(R.id.call_card_route, it) }
         } else {
@@ -111,24 +108,13 @@ internal class CallCardViews(
             mute(views, R.id.call_card_mute_round, R.id.call_card_mute_round_icon)
         }
 
-        // The action the state offers, on the state line: Saltar while the agent speaks, Cancelar envío during the person's
-        // turn, none otherwise.
-        val action = card.action
-        views.setViewVisibility(R.id.call_card_action, if (action != null) View.VISIBLE else View.GONE)
-        when (action) {
-            CallCard.Action.SKIP -> {
-                views.setImageViewResource(R.id.call_card_action_icon, R.drawable.ic_card_skip)
-                views.setTextViewText(R.id.call_card_action_label, card.words.skip.ifEmpty { context.getString(R.string.call_notification_skip) })
-                views.setContentDescription(R.id.call_card_action, card.words.skipName.ifEmpty { card.words.skip })
-                intents.skip?.let { views.setOnClickPendingIntent(R.id.call_card_action, it) }
-            }
-            CallCard.Action.CANCEL_SEND -> {
-                views.setImageViewResource(R.id.call_card_action_icon, R.drawable.ic_card_cancel)
-                views.setTextViewText(R.id.call_card_action_label, card.words.cancelSend.ifEmpty { context.getString(R.string.call_notification_cancel_send) })
-                views.setContentDescription(R.id.call_card_action, null)
-                intents.cancelSend?.let { views.setOnClickPendingIntent(R.id.call_card_action, it) }
-            }
-            null -> {}
+        // On the state line, while the agent speaks: Saltar.
+        val skip = card.action == CallCard.Action.SKIP
+        views.setViewVisibility(R.id.call_card_action, if (skip) View.VISIBLE else View.GONE)
+        if (skip) {
+            views.setTextViewText(R.id.call_card_action_label, skipLabel())
+            views.setContentDescription(R.id.call_card_action, card.words.skipName.ifEmpty { card.words.skip })
+            intents.skip?.let { views.setOnClickPendingIntent(R.id.call_card_action, it) }
         }
 
         if (faces.isEmpty()) {
@@ -145,23 +131,55 @@ internal class CallCardViews(
         return views
     }
 
-    /** The collapsed card: the face, "{title} · {state}", mute and hang up. */
+    /** The collapsed card: the face, the title and the state, mute and hang up. The state's icon has its word only when the title
+     *  stays whole beside them. */
     fun collapsed(): RemoteViews {
         val views = RemoteViews(context.packageName, R.layout.call_card_collapsed)
         views.setImageViewBitmap(R.id.call_card_face, art.round(card.still?.let(stills)))
         // Only the title is cut (the layout's weight); the state always shows whole.
         views.setTextViewText(R.id.call_card_line, title())
-        val stated = card.words.state.isNotEmpty()
-        views.setTextViewText(R.id.call_card_line_state, card.words.state)
-        views.setTextColor(R.id.call_card_line_state, tone().ink)
-        views.setViewVisibility(R.id.call_card_line_dot, if (stated) View.VISIBLE else View.GONE)
-        views.setViewVisibility(R.id.call_card_line_state, if (stated) View.VISIBLE else View.GONE)
+        state(views, R.id.call_card_line_state, R.id.call_card_line_state_icon, tone(), word = card.phase.named && lineFits())
         mute(views, R.id.call_card_mute, R.id.call_card_mute_icon)
         hangUp(views)
         return views
     }
 
-    /** The mute button [button] with its glyph [icon]: salmon while the mic is off, its full label as its accessible name. */
+    /** The state's icon in [icon] and, with [word], its word beside it in [words]; without, TalkBack reads the word for the icon. */
+    private fun state(views: RemoteViews, words: Int, icon: Int, tone: Tint, word: Boolean) {
+        views.setTextViewText(words, card.words.state)
+        views.setViewVisibility(words, if (word) View.VISIBLE else View.GONE)
+        icon(views, icon, tone)
+        if (word) views.setContentDescription(icon, null)
+    }
+
+    /**
+     * The person's turn as the app's pill, in the middle of the notification: its lines and the × that takes it back (whose room
+     * stays while it cannot be), then the sent tick, in the middle of the same pill.
+     */
+    private fun turn(views: RemoteViews, tone: Tint) {
+        val shown = !card.phase.named
+        views.setViewVisibility(R.id.call_card_turn, if (shown) View.VISIBLE else View.GONE)
+        if (!shown) return
+        // The views begin after the system's icon column: as much room at their end puts the pill in the middle of the whole.
+        val metrics = context.resources.displayMetrics
+        views.setViewPadding(R.id.call_card_turn, 0, 0, TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, systemIndent().toFloat(), metrics).roundToInt(), 0)
+        val sent = card.phase == CallCard.Phase.SAID
+        views.setViewVisibility(R.id.call_card_pill_sent, if (sent) View.VISIBLE else View.GONE)
+        views.setViewVisibility(R.id.call_card_pill_lines, if (sent) View.GONE else View.VISIBLE)
+        icon(views, if (sent) R.id.call_card_pill_sent else R.id.call_card_pill_lines, tone)
+        val cancel = card.action == CallCard.Action.CANCEL_SEND
+        for (id in listOf(R.id.call_card_pill_cancel, R.id.call_card_cancel)) views.setViewVisibility(id, if (cancel) View.VISIBLE else View.GONE)
+        views.setContentDescription(R.id.call_card_cancel, card.words.cancelSend.ifEmpty { context.getString(R.string.call_notification_cancel_send) })
+        intents.cancelSend?.let { views.setOnClickPendingIntent(R.id.call_card_cancel, it) }
+    }
+
+    private fun icon(views: RemoteViews, id: Int, tone: Tint) {
+        views.setImageViewResource(id, card.phase.icon)
+        views.setInt(id, "setColorFilter", tone.icon)
+        views.setContentDescription(id, card.words.state.ifEmpty { null })
+    }
+
+    /** The mute button [button] with its glyph [icon]: the app's red while the mic is off, its full label as its accessible name. */
     private fun mute(views: RemoteViews, button: Int, icon: Int) {
         views.setInt(button, "setBackgroundResource", if (card.muted) R.drawable.call_card_button_muted else R.drawable.call_card_button)
         views.setImageViewResource(icon, if (card.muted) R.drawable.ic_card_mic_off else R.drawable.ic_card_mic)
@@ -174,12 +192,6 @@ internal class CallCardViews(
      * width ([rowWidth]), with the stack of [faces] faces and its count, and hang up beside it (call_card.xml).
      */
     private fun labelFits(faces: Int): Boolean {
-        val metrics = context.resources.displayMetrics
-        fun dp(value: Float) = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, value, metrics)
-        fun paint(font: Int, sp: Float) = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
-            typeface = ResourcesCompat.getFont(context, font)
-            textSize = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, sp, metrics)
-        }
         // The pill: 13 + glyph 17 + 6 + label + 16; the room's 8; hang up 56.
         val pill = dp(PILL_CHROME) + paint(R.font.dm_sans_650, 14f).measureText(muteLabel())
         val stack = if (faces == 0) 0f else {
@@ -189,6 +201,32 @@ internal class CallCardViews(
         return pill + dp(ROW_FIXED) + stack <= dp(rowWidth())
     }
 
+    /** Whether the state's icon and its word, with the time or the skip beside them, fit whole in the expanded card's state line. */
+    private fun stateFits(): Boolean {
+        val beside = when {
+            card.timed -> {
+                val hour = System.currentTimeMillis() - card.workingSince!! >= 3_600_000
+                dp(SINCE_GAPS) + paint(R.font.dm_sans_600, 14f).measureText(if (hour) "·0:00:00" else "·00:00")
+            }
+            card.action == CallCard.Action.SKIP -> dp(ACTION_CHROME) + paint(R.font.dm_sans_650, 13f)
+                .measureText(skipLabel())
+            else -> 0f
+        }
+        val room = rowWidth() - TILE_ROOM - if (route != null) ROUTE_ROOM else 0f
+        return dp(STATE_ICON) + paint(R.font.dm_sans_650, 14f).measureText(card.words.state) + beside <= dp(room)
+    }
+
+    /** Whether the collapsed card's title, the state's icon and its word all fit whole in the line. */
+    private fun lineFits(): Boolean = paint(R.font.dm_sans_700, 14f).measureText(title()) + dp(LINE_ICON) +
+        paint(R.font.dm_sans_650, 14f).measureText(card.words.state) <= dp(rowWidth() - LINE_FIXED)
+
+    private fun dp(value: Float) = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, value, context.resources.displayMetrics)
+
+    private fun paint(font: Int, sp: Float) = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+        typeface = ResourcesCompat.getFont(context, font)
+        textSize = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, sp, context.resources.displayMetrics)
+    }
+
     /**
      * The actions row's width (dp): the notification as wide as the screen leaves (16 dp of shade at each side, at most the
      * design's 380), less its 16 dp padding at each side, and on Android 12 and later the system's indent behind its icon
@@ -196,14 +234,18 @@ internal class CallCardViews(
      */
     private fun rowWidth(): Float {
         val notification = minOf(context.resources.configuration.screenWidthDp - 2 * SHADE_MARGIN, NOTIFICATION_WIDTH)
-        val indent = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) SYSTEM_INDENT else 0
-        return (notification - 2 * NOTIFICATION_PADDING - indent).toFloat()
+        return (notification - 2 * NOTIFICATION_PADDING - systemIndent()).toFloat()
     }
+
+    /** What the system keeps for its icon column before the views (dp). */
+    private fun systemIndent(): Int = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) SYSTEM_INDENT else 0
 
     private fun hangUp(views: RemoteViews) {
         views.setContentDescription(R.id.call_card_hang_up, card.words.hangUp.ifEmpty { context.getString(R.string.call_notification_hang_up) })
         intents.hangUp?.let { views.setOnClickPendingIntent(R.id.call_card_hang_up, it) }
     }
+
+    private fun skipLabel(): String = card.words.skip.ifEmpty { context.getString(R.string.call_notification_skip) }
 
     private fun title(): String = card.title.trim().ifEmpty { context.getString(R.string.call_notification_title) }
 
@@ -211,34 +253,43 @@ internal class CallCardViews(
         if (card.muted) card.words.unmute.ifEmpty { context.getString(R.string.call_notification_unmute) }
         else card.words.mute.ifEmpty { context.getString(R.string.call_notification_mute) }
 
-    /** The phase's tone in this appearance: its ink (words) and fill (dot, glow). */
-    private fun tone(): Ink = when (card.phase.tone) {
-        CallCard.Tone.LISTEN -> Ink(color(R.color.call_card_listen_ink), color(R.color.call_card_listen))
-        CallCard.Tone.SPEAK -> Ink(color(R.color.call_card_speak_ink), color(R.color.call_card_speak))
-        CallCard.Tone.WORK -> Ink(color(R.color.call_card_work_ink), color(R.color.call_card_work))
-        CallCard.Tone.WARN -> Ink(color(R.color.call_card_warn_ink), color(R.color.call_card_warn))
-        CallCard.Tone.IDLE -> Ink(color(R.color.call_card_idle_ink), color(R.color.call_card_idle))
-        CallCard.Tone.OFFLINE -> Ink(color(R.color.call_card_offline_ink), color(R.color.call_card_offline))
+    /** The phase's tone in this appearance: its icon's colour, and its light (the tile's glow). */
+    private fun tone(): Tint = when (card.phase.tone) {
+        CallCard.Tone.LISTEN -> Tint(color(R.color.call_card_listen_icon), color(R.color.call_card_listen))
+        CallCard.Tone.SPEAK -> color(R.color.call_card_speak).let { Tint(it, it) }
+        CallCard.Tone.WORK -> color(R.color.call_card_work).let { Tint(it, it) }
+        CallCard.Tone.WARN -> Tint(color(R.color.call_card_warn_icon), color(R.color.call_card_warn))
+        CallCard.Tone.IDLE -> Tint(color(R.color.call_card_idle_icon), color(R.color.call_card_idle))
+        CallCard.Tone.OFFLINE -> color(R.color.call_card_offline).let { Tint(it, it) }
     }
 
-    private data class Ink(val ink: Int, val fill: Int)
+    private data class Tint(val icon: Int, val light: Int)
 
     private fun color(id: Int): Int = context.getColor(id)
 
-    private fun withAlpha(color: Int, alpha: Float): Int = ((alpha * 255).roundToInt() shl 24) or (color and 0xFFFFFF)
-
-    private companion object {
-        const val PILL_CHROME = 13f + 17f + 6f + 16f
+    internal companion object {
+        private const val PILL_CHROME = 13f + 17f + 6f + 16f
         /** The gap after the mute (8), hang up (56). */
-        const val ROW_FIXED = 8f + 56f
+        private const val ROW_FIXED = 8f + 56f
         /** The count's gap (3) and the stack's gap before hang up (8). */
-        const val STACK_GAPS = 3 + 8
-        const val SHADE_MARGIN = 16
-        const val NOTIFICATION_WIDTH = 380
-        const val NOTIFICATION_PADDING = 16
-        const val SYSTEM_INDENT = 36
-        /** The working time is drawn a little lighter than the state (the design's 85 %). */
-        const val SINCE_ALPHA = 0.85f
+        private const val STACK_GAPS = 3 + 8
+        /** The state line's icon (22) and the word's gap (6). */
+        private const val STATE_ICON = 22f + 6f
+        /** The gaps around the time's dot (4 and 4). */
+        private const val SINCE_GAPS = 4f + 4f
+        /** The action pill around its label: its margin (8), 9 + glyph 13 + 5, and 11. */
+        private const val ACTION_CHROME = 8f + 9f + 13f + 5f + 11f
+        /** What the state line leaves to the tile (66 - 7 + 5) and to the audio switch (30 and its gap, 12). */
+        private const val TILE_ROOM = 64f
+        private const val ROUTE_ROOM = 42f
+        /** The collapsed line's icon: its gap (8), itself (18) and the word's gap (4). */
+        private const val LINE_ICON = 8f + 18f + 4f
+        /** What is beside the collapsed line: the face (24 and 8), mute and hang up (34 and 8 each), the system's expander (40). */
+        private const val LINE_FIXED = 32f + 84f + 40f
+        private const val SHADE_MARGIN = 16
+        private const val NOTIFICATION_WIDTH = 380
+        private const val NOTIFICATION_PADDING = 16
+        private const val SYSTEM_INDENT = 36
     }
 }
 
@@ -332,7 +383,7 @@ internal class CallCardArt(private val context: Context) {
         canvas.drawCircle(cx, cy, radius + px(BADGE_RING), paint)
         paint.color = context.getColor(R.color.call_card_mute_badge)
         canvas.drawCircle(cx, cy, radius, paint)
-        val glyph = context.getDrawable(R.drawable.ic_card_mic_off_white) ?: return
+        val glyph = context.getDrawable(R.drawable.ic_card_mic_off)?.mutate()?.apply { setTint(context.getColor(R.color.call_card_white)) } ?: return
         val half = px(BADGE_GLYPH) / 2
         glyph.setBounds((cx - half).roundToInt(), (cy - half).roundToInt(), (cx + half).roundToInt(), (cy + half).roundToInt())
         glyph.draw(canvas)

@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The state's icon while transcribing, tinted by CallCardViews (TurnMark, lying, the app's own icon: sidevoice-web ui/icons, TurnMark). -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="27dp" android:height="21dp"
+    android:viewportWidth="27" android:viewportHeight="21">
+    <path android:strokeColor="#FFFFFFFF" android:strokeWidth="3" android:strokeLineCap="round" android:strokeLineJoin="round"
+        android:pathData="M1.5 1.5h24" />
+    <path android:strokeColor="#FFFFFFFF" android:strokeWidth="3" android:strokeLineCap="round" android:strokeLineJoin="round"
+        android:pathData="M1.5 6h18" />
+    <path android:strokeColor="#FFFFFFFF" android:strokeWidth="3" android:strokeLineCap="round" android:strokeLineJoin="round"
+        android:pathData="M1.5 10.5h24" />
+    <path android:strokeColor="#FFFFFFFF" android:strokeWidth="3" android:strokeLineCap="round" android:strokeLineJoin="round"
+        android:pathData="M1.5 15h21" />
+    <path android:strokeColor="#FFFFFFFF" android:strokeWidth="3" android:strokeLineCap="round" android:strokeLineJoin="round"
+        android:pathData="M1.5 19.5h13" />
+</vector>

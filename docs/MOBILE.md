@@ -14,7 +14,8 @@ of host is a crate, never a condition (AGENTS.md → "Host kind is a crate bound
 - **No page captures anything.** The permission handler denies every request (microphone, camera, screen): the webview
   would grant them all if the app set none. The app owns the microphone and the speaker, as the desktop app does; the one
   camera is the app's scanner of the pairing code ("Scanning the pairing code" below), native, never the webview's.
-- **Only the app's own pages.** A navigation anywhere else goes nowhere (`navigation_allowed`).
+- **Only the app's own pages.** The window refuses a navigation anywhere else (`navigation_allowed`). An `https` link outside the
+  app opens in the system's browser instead, from Rust (`docs/BRIDGE.md` -> "Links outside the app"); any other goes nowhere.
 - **The system's back goes through the page's history.** The page keeps each level of Settings (the list, a section, a machine) as an
   entry in its history, so a back goes up a level there and, from the list, closes Settings; with no Settings open there is nothing
   behind the room, and the system's back leaves the app (Android) or does nothing (iOS). Android needs nothing from the app: wry's
@@ -340,7 +341,7 @@ research/live-activity-design-2026-11-02 (HANDOVER.md); this is how their data g
   speaking, `lit` in UTF-16 code units of `text`: the voice's position, which only paces the chunks), `said`, and `words` (`state`, `offline`, `mute`, `unmute`, `skip`,
   `skipName`, `cancelSend`, `hangUp`, `route` with `{route}` to fill, `speaker`, `conversations`), all in the page's
   language. `language` is the page's (`callCard.language`; empty: the device's), for what the system words itself
-  on a surface (iOS: the working timer on Always-On). `offline` is always there: a surface the app stopped updating draws the offline state with it. While the call
+  on a surface (iOS: the working timer). `offline` is always there: a surface the app stopped updating draws the offline state with it. While the call
   switches conversation, the surface keeps what it showed until the new conversation's report comes.
 - **The creatures, by reference.** A still is `{id, k, file}` in the snapshot: the page's id (`<threadId>#<px>`; 240 px
   for the current conversation, 108 for the others), `k` (how much of the still the body takes, 1 by default) and `file`,
@@ -401,6 +402,32 @@ research/live-activity-design-2026-11-02 (HANDOVER.md); this is how their data g
   through the platform's own template in Robolectric; `cargo xtask mobile test android` copies them to
   `dist/android-call-card`, and the mobile workflow uploads them.
 
+### The state's icons and colours on both cards
+
+The app's own (sidevoice-web), one mapping per platform: `Tone` and `AppIcon` (Tokens.swift, Pieces.swift, Icons.xcassets) on
+iOS, `Phase.icon` and res/values*/call_card_colors.xml on Android. The person's turn is the app's pill (`TurnPill`: five lines
+standing while they speak, lying as text while it is transcribed); the other states are `StateGlyph`'s drawings, and resting its
+plain dot; the buttons are the app's drawings too. A state's icon has the state's colour; the light round the creature (the tile's
+glow, the minimal island's ring) is the stage's, which differs in the person's turn: green, under a
+violet pill. Two colours are darkened on a light card, where the app's would not reach 3:1: can't receive and resting.
+
+**How each state is said** (D-LA-STATE-ICONS; `Phase.named` on each platform). Resting, working, speaking, can't receive and
+offline: the icon and its word, where the word fits whole, otherwise the icon alone, named by the word; working's time beside it,
+but not on Always-On, where iOS writes it out in words. The person's turn and
+their words just sent: the icon alone, in the app's pill, in the middle of the card: the lines and the × that cancels while they
+speak and while it is transcribed, then the sent tick (the page has no word for it, so a screen reader reads nothing there). The
+pill is the same size and in the same place in the three, and the card keeps one height in every state. The × answers to 44 pt
+(48 dp on Android), more than the pill shows. The compact and minimal island: the icon alone, always, named by the word, and by
+`card.youAreMuted` while the mic is off (copied from sidevoice-web's catalogue: the page does not send it). In the expanded island the
+pill is under the camera row, and speaking's word is beside the camera.
+
+On iOS the pill is one view in its three states, and an update turns one drawing into the next (`TurnLines`: the lines lie down,
+stand up again, or two of them become the tick) in about half a second; still under Reduce Motion and on Always-On. Android has no
+such transition: a `DecoratedCustomViewStyle` notification puts the app's view into the system's template and forbids its reuse
+(`FLAG_REAPPLY_DISALLOWED`), so every update is a new view, with nothing to animate from.
+
+The render tests check that no word is cut in the app's languages and that the pill is in the middle (`RenderTests`,
+`CallCardRenderTest`).
 
 ## The call's Live Activity (iOS)
 
@@ -442,8 +469,10 @@ its buttons need iOS 17 (before that it only shows the call).
   is in, never ahead of it; the controller wakes itself when the next is due. If a device ever has to cut a chunk it logs its length, never its words (category `text`).
   Your words outlast the page's 3 s: while the call is idle, working or can't receive, the app
   keeps them, by conversation, until their last chunk has had its time; listening, speaking, offline or another conversation
-  takes over at once. While your words show they are all the island shows, and the Lock Screen card has no state line:
-  nothing of what the call does under them (D-LA-SAID-PRECEDENCE; the page sends no state line then, sidevoice-web#485).
+  takes over at once. While your words show they are all the expanded island shows (D-LA-SAID-PRECEDENCE; the page sends no state
+  line then, sidevoice-web#485). The sent tick on the Lock Screen card, the compact and the minimal island lasts the page's 3 s,
+  as on Android; then they say what the call is doing, though the expanded island may still have words to show
+  (`CallState.expanded`).
   Each update moves the activity's
 
   `staleDate` three minutes ahead, and the activity is updated every minute while the call lasts even when nothing

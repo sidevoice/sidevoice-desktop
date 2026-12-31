@@ -42,7 +42,7 @@ struct Texts {
             return Texts(
                 states: [
                     "idle": "En reposo", "listening": "Escuchándote", "transcribing": "Transcribiendo…",
-                    // Your words have no state line (D-LA-SAID-PRECEDENCE): the page sends none.
+                    // Your words just sent: the page has no word for them.
                     "said": "", "working": "Trabajando", "speaking": "Hablando", "holding": "No puede recibir",
                     "offline": "Desconectada",
                 ],

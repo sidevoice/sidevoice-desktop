@@ -75,11 +75,10 @@ public enum AudioRoute {
 struct ActionButton<Label: View>: View {
     typealias Action = CallControl
     var action: Action
-    var enabled = true
     @ViewBuilder var label: () -> Label
 
     var body: some View {
-        if enabled, let button = CallControls.button {
+        if let button = CallControls.button {
             button(action, AnyView(label()))
         } else {
             label()
