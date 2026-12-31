@@ -467,7 +467,7 @@ test("a link that never opened and closed while the page slept says no open", as
   assert.deepEqual(seen, ["close 1006"]);
 });
 
-test("a page that comes to the front while the app is still taking its link asks for what came only once it is taken", async () => {
+test("a page that comes to the front while the app is still taking its link does not give it up", async () => {
   let taken = null;
   const { transport, calls, channels } = fakeTransport((command) => {
     if (command === "call_link_open") return new Promise((resolve) => { taken = resolve; });
@@ -496,6 +496,23 @@ test("a page that comes to the front while the app is still taking its link asks
   await flush();
   assert.deepEqual(seen, ["open", "one"]);
   assert.equal(calls.filter(([name]) => name === "call_link_forget").length, 0);
+});
+
+test("a page that never hears that the app took its link still reads what came", async () => {
+  const { transport } = fakeTransport((command) => {
+    if (command === "call_link_open") return new Promise(() => {});
+    if (command === "call_link_since") return { readyState: 1, frames: [{ index: 1, data: "one" }], last: 1, close: null };
+    return undefined;
+  });
+  const { win, fire } = wakingWindow();
+  const socket = makeMembers(win, transport).callLink().open("ws://h/", []);
+  const seen = [];
+  socket.onopen = () => seen.push("open");
+  socket.onmessage = (event) => seen.push(event.data);
+  await flush();
+  fire("focus");
+  await flush(); await flush(); await flush();
+  assert.deepEqual(seen, ["open", "one"]);
 });
 
 test("a call link refusal does not open the voice's channel anew; a replaced page's number does", async () => {

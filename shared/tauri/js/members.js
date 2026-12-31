@@ -605,6 +605,7 @@
       let seen = 0; // the highest index the app said it has
       let ended = false;
       let catching = null;
+      let answered = false;
       let sending = Promise.resolve();
       const socket = {
         CONNECTING: 0, OPEN: 1, CLOSING: 2, CLOSED: 3,
@@ -683,8 +684,15 @@
       }
       function catchUp() {
         if (ended) return Promise.resolve();
-        // Once the app took the link: asked before, it does not know it, and the page would give up one that is opening.
-        catching ??= taken.then(() => paged("call_link_since", { key, after: last }))
+        const early = !answered;
+        const ask = () => paged("call_link_since", { key, after: last });
+        // Asked while the app is still taking the link, it may not know it yet: that is no reason to give it up, so it is asked
+        // again once taken. Only then: an answer to the open lost while the page slept must not hold this back.
+        catching ??= ask()
+          .catch((error) => {
+            if (early && error?.key === "call_link_unknown") return taken.then(ask);
+            throw error;
+          })
           .then((held) => {
             const frames = (held?.frames ?? []).filter((frame) => Number(frame.index) > last);
             const newest = Number(held?.last ?? frames.at(-1)?.index ?? last);
@@ -714,7 +722,7 @@
       }).catch(() => {
         deliver({ type: "error" });
         deliver(ABNORMAL);
-      });
+      }).finally(() => { answered = true; });
       return socket;
     }
     return Object.freeze({ open });
