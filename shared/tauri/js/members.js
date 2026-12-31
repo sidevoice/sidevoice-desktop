@@ -706,7 +706,8 @@
       }
       function catchUp() {
         if (ended) return Promise.resolve();
-        catching ??= paged("call_link_since", { key, after: last })
+        // Once the app took the link: asked before, it does not know it, and the page would give up one that is opening.
+        catching ??= taken.then(() => paged("call_link_since", { key, after: last }))
           .then((held) => {
             const frames = (held?.frames ?? []).filter((frame) => Number(frame.index) > last);
             const newest = Number(held?.last ?? frames.at(-1)?.index ?? last);
@@ -730,7 +731,7 @@
         return catching;
       }
       links.set(key, { catchUp });
-      paged("call_link_open", {
+      const taken = paged("call_link_open", {
         key, url: String(url), machine: machine ?? null, protocols: [...(protocols ?? [])].map(String), language: win.navigator?.language ?? null,
         events: channel(deliver, { ordered: false }),
       }).catch(() => {

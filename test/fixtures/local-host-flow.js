@@ -31,6 +31,8 @@
       ws.onopen = () => ws.send("ping from the page");
       ws.onmessage = (event) => { clearTimeout(timer); done("open/" + event.data); };
       ws.onerror = () => { clearTimeout(timer); done("refused"); };
+      // After an error, or an answer, this says nothing more: the first result stands.
+      ws.onclose = (event) => { clearTimeout(timer); done("closed/" + event.code); };
     });
   }
 
