@@ -6,6 +6,7 @@ pub mod host;
 pub mod key_capture;
 pub mod locale;
 pub mod media_duck;
+pub mod new_window;
 #[cfg(test)]
 pub mod pairing_storage;
 pub mod resource;
