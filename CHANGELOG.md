@@ -1,5 +1,24 @@
 # Changelog
 
+## [0.11.0](https://github.com/sidevoice/sidevoice-desktop/compare/v0.10.1...v0.11.0) (2026-12-31)
+
+
+### Features
+
+* **mobile:** name the call card's states, centre the turn's pill ([#604](https://github.com/sidevoice/sidevoice-desktop/issues/604)) ([5d885b2](https://github.com/sidevoice/sidevoice-desktop/commit/5d885b24b7b7c85d5f87d8714e4e05c8a97e3cec))
+
+
+### Bug Fixes
+
+* ask the app what a call link holds only once the app has taken the link ([#607](https://github.com/sidevoice/sidevoice-desktop/issues/607)) ([d9404c1](https://github.com/sidevoice/sidevoice-desktop/commit/d9404c1aff6bb02e3c3aa725e77e4fba57bc9036))
+* **deps:** stop offering OpenAI's voices, which OpenAI shuts down ([#592](https://github.com/sidevoice/sidevoice-desktop/issues/592)) ([2d3c7fc](https://github.com/sidevoice/sidevoice-desktop/commit/2d3c7fcfde0aabd9f84285d6cfdcae2fc27cf3ae))
+* **mobile/ios:** decide the thinking sound in the app, not in the page ([#597](https://github.com/sidevoice/sidevoice-desktop/issues/597)) ([1c3d67c](https://github.com/sidevoice/sidevoice-desktop/commit/1c3d67cb30bf424b0df196a7c34d442c155719bb))
+* **mobile/ios:** end the web view at the keyboard on an iPad ([#596](https://github.com/sidevoice/sidevoice-desktop/issues/596)) ([9c01add](https://github.com/sidevoice/sidevoice-desktop/commit/9c01addce192261a400f0aef2589424672516f9a))
+* **mobile/ios:** remove CallKit and the voip background mode ([#595](https://github.com/sidevoice/sidevoice-desktop/issues/595)) ([4eea6bd](https://github.com/sidevoice/sidevoice-desktop/commit/4eea6bdb8120040558e106440c9a0a10807d32b4))
+* **mobile:** declare the crash reports to Apple and correct the encryption reason ([#594](https://github.com/sidevoice/sidevoice-desktop/issues/594)) ([d2d8a90](https://github.com/sidevoice/sidevoice-desktop/commit/d2d8a9086a4363e54c4e80491743fedb06c89dc5))
+* **mobile:** retry the TestFlight upload when the run without a runner ends as a failure ([#602](https://github.com/sidevoice/sidevoice-desktop/issues/602)) ([c7cde8e](https://github.com/sidevoice/sidevoice-desktop/commit/c7cde8e5f60dbef822ecfabb47bae99a6e4aac49))
+* open the interface's external links in the system's browser ([#605](https://github.com/sidevoice/sidevoice-desktop/issues/605)) ([7c009ba](https://github.com/sidevoice/sidevoice-desktop/commit/7c009ba05c590da4f2ce14d506f3a598fee3032a))
+
 ## [0.10.1](https://github.com/sidevoice/sidevoice-desktop/compare/v0.10.0...v0.10.1) (2026-12-28)
 
 
